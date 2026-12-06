@@ -334,9 +334,10 @@ export interface AgentCreditTransaction {
 }
 
 export interface AgentWalletSummary {
-  userId: string;
+  authenticated?: boolean;
+  userId: string | null;
   balanceVnd: number;
-  updatedAt: string;
+  updatedAt: string | null;
   transactions: AgentCreditTransaction[];
 }
 

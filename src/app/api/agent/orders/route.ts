@@ -5,6 +5,7 @@ import {
   listAgentDecisionLogs,
   listAgentOrders,
   placeCreditOrder,
+  requireAuthenticatedAgentUserId,
 } from "@/services/AgentCommerceService";
 import { tryGetUserIdFromToken } from "@/services/AuthService";
 
@@ -12,6 +13,9 @@ export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
     const userId = await tryGetUserIdFromToken(token);
+    if (!userId) {
+      return ok({ orders: [], logs: [] });
+    }
     return ok({
       orders: await listAgentOrders(userId),
       logs: await listAgentDecisionLogs(userId),
@@ -24,7 +28,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const token = await getAdminTokenFromCookies();
-    const userId = await tryGetUserIdFromToken(token);
+    const userId = requireAuthenticatedAgentUserId(await tryGetUserIdFromToken(token));
     const body = (await request.json()) as {
       offerId?: string;
       quantity?: number | string;

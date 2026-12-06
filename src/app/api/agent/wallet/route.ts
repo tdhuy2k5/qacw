@@ -7,7 +7,17 @@ export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
     const userId = await tryGetUserIdFromToken(token);
-    return ok(await getWallet(userId));
+    if (!userId) {
+      return ok({
+        authenticated: false,
+        userId: null,
+        balanceVnd: 0,
+        updatedAt: null,
+        transactions: [],
+      });
+    }
+    const wallet = await getWallet(userId);
+    return ok({ authenticated: true, ...wallet });
   } catch (err) {
     return handleApiError(err);
   }

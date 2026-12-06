@@ -4,6 +4,7 @@ import { ServiceError } from "@/lib/errors";
 import {
   createRecurringRule,
   listRecurringRules,
+  requireAuthenticatedAgentUserId,
 } from "@/services/AgentCommerceService";
 import { tryGetUserIdFromToken } from "@/services/AuthService";
 
@@ -13,6 +14,9 @@ export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
     const userId = await tryGetUserIdFromToken(token);
+    if (!userId) {
+      return ok({ rules: [] });
+    }
     return ok({ rules: await listRecurringRules(userId) });
   } catch (err) {
     return handleApiError(err);
@@ -22,7 +26,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const token = await getAdminTokenFromCookies();
-    const userId = await tryGetUserIdFromToken(token);
+    const userId = requireAuthenticatedAgentUserId(await tryGetUserIdFromToken(token));
     const body = (await request.json()) as Omit<CreateRuleInput, "userId">;
     const productId = (body.productId ?? "").trim();
     if (!productId) {

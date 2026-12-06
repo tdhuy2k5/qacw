@@ -160,16 +160,107 @@ async function main() {
       console.log("Live Gemini chat returned non-200 (check API key/quota):", chatRes.status, chatJson.error);
     }
 
-    // 6. Test Agent Commerce end-to-end on the newly added product (Guest session)
-    const walletBefore = await fetch(`${BASE}/api/agent/wallet`).then((r) => r.json());
+    // 6. Test Agent Commerce Auth Gate + End-to-End with Real Authenticated Customer
+    const topOffer = compareData.recommended;
+
+    // 6.0 Guest must NOT have a 10M wallet or be allowed to place Credit orders / recurring rules
+    const guestWallet = await fetch(`${BASE}/api/agent/wallet`).then((r) => r.json());
+    assert.equal(guestWallet.ok, true);
+    assert.equal(guestWallet.data.authenticated, false);
+    assert.equal(guestWallet.data.balanceVnd, 0);
+
+    const guestOrderBlocked = await fetch(`${BASE}/api/agent/orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ offerId: topOffer.offerId, quantity: 1 }),
+    });
+    assert.equal(guestOrderBlocked.status, 401);
+
+    const guestRuleBlocked = await fetch(`${BASE}/api/agent/rules`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: newProd.id,
+        quantity: 1,
+        intervalDays: 30,
+        maxTotalVnd: topOffer.totalVnd + 20000,
+      }),
+    });
+    assert.equal(guestRuleBlocked.status, 401);
+
+    // 6.1 Registered account WITHOUT phone must be blocked from Credit order cleanly (400) before balance deduction
+    const noPhoneReg = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: "agent_nophone",
+        password: "password123",
+        displayName: "Chưa Có SĐT",
+      }),
+    });
+    assert.equal(noPhoneReg.status, 201);
+    const noPhoneJson = await noPhoneReg.json();
+    const noPhoneCookie = noPhoneReg.headers.get("set-cookie").split(";")[0];
+
+    await fetch(`${BASE}/api/admin/credit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ userId: noPhoneJson.data.userId, amountVnd: 5000000 }),
+    });
+    const noPhoneOrderRes = await fetch(`${BASE}/api/agent/orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: noPhoneCookie },
+      body: JSON.stringify({ offerId: topOffer.offerId, quantity: 1 }),
+    });
+    assert.equal(noPhoneOrderRes.status, 400);
+    const noPhoneWalletAfter = await fetch(`${BASE}/api/agent/wallet`, {
+      headers: { Cookie: noPhoneCookie },
+    }).then((r) => r.json());
+    assert.equal(noPhoneWalletAfter.data.balanceVnd, 5000000, "Wallet must stay untouched when phone missing");
+
+    // 6.2 Register authenticated customer WITH real phone & shipping address
+    const custRegRes = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: "agent_buyer",
+        password: "password123",
+        displayName: "Khách Mua Credit",
+        phone: "0912349876",
+        shippingAddress: "123 Lê Lợi, Q.1, TP.HCM",
+      }),
+    });
+    assert.equal(custRegRes.status, 201);
+    const custRegJson = await custRegRes.json();
+    const custUserId = custRegJson.data.userId;
+    const custCookie = custRegRes.headers.get("set-cookie").split(";")[0];
+
+    const walletInitial = await fetch(`${BASE}/api/agent/wallet`, {
+      headers: { Cookie: custCookie },
+    }).then((r) => r.json());
+    assert.equal(walletInitial.data.authenticated, true);
+    assert.equal(walletInitial.data.balanceVnd, 0);
+
+    const grantCustRes = await fetch(`${BASE}/api/admin/credit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        userId: custUserId,
+        amountVnd: 10000000,
+        note: "Admin cấp 10tr cho khách kiểm thử Agent Commerce",
+      }),
+    });
+    assert.equal(grantCustRes.status, 200);
+    const walletBefore = await fetch(`${BASE}/api/agent/wallet`, {
+      headers: { Cookie: custCookie },
+    }).then((r) => r.json());
     assert.equal(walletBefore.data.balanceVnd, 10000000);
 
     // 6a. Manual Credit Order + Idempotency
-    const topOffer = compareData.recommended;
     const idemKey = "e2e-agent-manual-001";
     const order1 = await fetch(`${BASE}/api/agent/orders`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: JSON.stringify({ offerId: topOffer.offerId, quantity: 1, idempotencyKey: idemKey }),
     }).then((r) => r.json());
     assert.equal(order1.ok, true);
@@ -178,17 +269,29 @@ async function main() {
 
     const order1Replay = await fetch(`${BASE}/api/agent/orders`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: JSON.stringify({ offerId: topOffer.offerId, quantity: 1, idempotencyKey: idemKey }),
     }).then((r) => r.json());
     assert.equal(order1Replay.data.idempotentReplay, true);
     assert.equal(order1Replay.data.walletBalanceVnd, 10000000 - topOffer.totalVnd);
 
-    // Verify mirrored to public order lookup!
-    const lookupRes = await fetch(
+    // Verify mirrored to public order lookup with REAL customer phone tail "9876" (not fake "4567") AND in /api/account/profile!
+    const wrongPhoneLookup = await fetch(
       `${BASE}/api/orders/lookup?orderCode=${encodeURIComponent(order1.data.mirroredOrderCode)}&phone=4567`,
     );
+    assert.equal(wrongPhoneLookup.status, 404);
+    const lookupRes = await fetch(
+      `${BASE}/api/orders/lookup?orderCode=${encodeURIComponent(order1.data.mirroredOrderCode)}&phone=9876`,
+    );
     assert.equal(lookupRes.status, 200);
+
+    const profileRes = await fetch(`${BASE}/api/account/profile`, {
+      headers: { Cookie: custCookie },
+    }).then((r) => r.json());
+    assert.ok(
+      profileRes.data.orders.some((o) => o.orderCode === order1.data.mirroredOrderCode),
+      "Mirrored Credit order must appear in authenticated customer /tai-khoan order history",
+    );
 
     // 6b. Create Recurring Rule + Cycle 1 (ORDERED) + Market Hike + Cycle 2 (SWITCHED_SHOP)
     const cheapCompare = await fetch(`${BASE}/api/agent/compare?productId=${newProd.id}&preference=cheapest`)
@@ -199,7 +302,7 @@ async function main() {
 
     const ruleRes = await fetch(`${BASE}/api/agent/rules`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: JSON.stringify({
         productId: newProd.id,
         quantity: 1,
@@ -214,7 +317,7 @@ async function main() {
 
     const c1 = await fetch(`${BASE}/api/agent/rules/${ruleId}/simulate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: JSON.stringify({ cycleKey: "c1" }),
     }).then((r) => r.json());
     assert.equal(c1.data.status, "ORDERED");
@@ -222,14 +325,14 @@ async function main() {
     // Raise Shop #1 price above maxCap -> Cycle 2 must auto-switch to Shop #2!
     const shock1 = await fetch(`${BASE}/api/agent/simulate-market`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: JSON.stringify({ ruleId, mode: "raise_top_price", factor: 1.5 }),
     }).then((r) => r.json());
     assert.equal(shock1.ok, true);
 
     const c2 = await fetch(`${BASE}/api/agent/rules/${ruleId}/simulate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: JSON.stringify({ cycleKey: "c2" }),
     }).then((r) => r.json());
     assert.equal(c2.data.status, "SWITCHED_SHOP");
@@ -240,28 +343,38 @@ async function main() {
     for (const off of allOffersNow) {
       await fetch(`${BASE}/api/agent/simulate-market`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Cookie: custCookie },
         body: JSON.stringify({ offerId: off.offerId, newPriceVnd: maxCap + 500000 }),
       });
     }
 
-    const walletBeforeHitl = (await fetch(`${BASE}/api/agent/wallet`).then((r) => r.json())).data.balanceVnd;
+    const walletBeforeHitl = (
+      await fetch(`${BASE}/api/agent/wallet`, { headers: { Cookie: custCookie } }).then((r) => r.json())
+    ).data.balanceVnd;
     const c3 = await fetch(`${BASE}/api/agent/rules/${ruleId}/simulate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: JSON.stringify({ cycleKey: "c3" }),
     }).then((r) => r.json());
     assert.equal(c3.data.status, "PENDING_APPROVAL");
-    assert.equal((await fetch(`${BASE}/api/agent/wallet`).then((r) => r.json())).data.balanceVnd, walletBeforeHitl);
+    assert.equal(
+      (await fetch(`${BASE}/api/agent/wallet`, { headers: { Cookie: custCookie } }).then((r) => r.json())).data.balanceVnd,
+      walletBeforeHitl,
+    );
 
     const approveRes = await fetch(`${BASE}/api/agent/orders/${c3.data.order.id}/approve`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: custCookie },
       body: "{}",
     }).then((r) => r.json());
     assert.equal(approveRes.ok, true);
     assert.equal(approveRes.data.order.status, "PAID");
     assert.equal(approveRes.data.walletBalanceVnd, walletBeforeHitl - c3.data.order.totalVnd);
+
+    const hitlLookup = await fetch(
+      `${BASE}/api/orders/lookup?orderCode=${encodeURIComponent(approveRes.data.mirroredOrderCode)}&phone=9876`,
+    );
+    assert.equal(hitlLookup.status, 200);
 
     // Verify /tu-van-ai page renders HTTP 200
     const aiPage = await fetch(`${BASE}/tu-van-ai`);

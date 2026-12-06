@@ -226,6 +226,7 @@ async function generateGeminiRagReply(
     "   - Nếu khách nhập mã voucher khi hỏi mua hoặc đặt hàng (Credit hoặc COD/chuyển khoản), hãy gọi `validate_voucher` để kiểm tra mức giảm, rồi truyền `voucherCode` vào `place_order_with_credits` hoặc `create_order` (lưu ý mỗi voucher chỉ dùng 1 lần). Nếu khách chuẩn bị đặt hàng mà chưa gửi mã voucher, hãy nhắc nhẹ khách có thể nhập mã voucher (nếu có) ngay trong chat hoặc trong form đặt hàng.",
     "   - Khi khách muốn so sánh shop, mua theo giá tốt/uy tín/giao nhanh, hoặc đặt mua định kỳ ('hàng tuần' => intervalDays=7, 'hàng tháng' => intervalDays=30), HÃY GỌI NGAY `compare_offers` (với preference='cheapest' nếu khách đòi giá tốt, hoặc 'balanced'), kiểm tra `get_wallet_balance` nếu cần, và GỌI NGAY `create_recurring_rule` (với `maxTotalVnd` hợp lý, ví dụ bằng ~110%-115% giá tổng tốt nhất từ `compare_offers`, hoặc đúng ngân sách khách nêu) hoặc `place_order_with_credits` theo đúng yêu cầu khách — đừng chỉ giải thích suông!",
     "   - Không tự ý gọi `place_order_with_credits` trừ khi khách xác nhận mua ngay; nếu khách nói 'muốn đặt nó hàng tuần nếu có giá tốt', hãy gọi `compare_offers` + `create_recurring_rule` (không tự trừ tiền mua ngay trừ khi khách bảo 'mua ngay lần đầu luôn').",
+    "   - QUY TẮC BẮT BUỘC VỀ ĐĂNG NHẬP & VÍ CREDIT: Chỉ tài khoản ĐÃ ĐĂNG NHẬP (và đã có Số điện thoại + Địa chỉ nhận hàng trong Trang cá nhân /tai-khoan) mới có Ví Credit (tài khoản mới khởi tạo 0 ₫, chỉ Admin cấp phát Credit tại /admin) và mới được đặt mua bằng `place_order_with_credits` hoặc `create_recurring_rule`. Nếu KHÔNG có `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` bên dưới (khách chưa đăng nhập), bạn vẫn gọi `compare_offers` để so sánh các Shop bình thường, NHƯNG nếu khách muốn mua bằng Credit hoặc đặt định kỳ, hãy hướng dẫn khách đăng nhập tại /tai-khoan (hoặc đặt đơn COD/Chuyển khoản thủ công qua `create_order` kèm Tên, SĐT, Địa chỉ nhận hàng). Tuyệt đối không tự bịa `userId`.",
     "5. Nếu khách cần tra cứu đơn hàng, hướng dẫn khách dùng mã đơn (QACW-...) và số điện thoại tại /tra-cuu.",
     "6. Nếu khách hỏi về địa chỉ giao hàng đã lưu của họ, chỉ trả lời đúng theo NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP bên dưới.",
     "7. Trả lời bằng tiếng Việt trang nhã, rõ ràng, trình bày mạch lạc đầy đủ các shop đã so sánh hoặc lịch tự mua vừa tạo.",
@@ -309,10 +310,13 @@ async function generateGeminiRagReply(
     for (const fcPart of functionCallParts) {
       const toolName = fcPart.functionCall.name;
       const rawArgs = fcPart.functionCall.args ?? {};
-      const toolArgs: Record<string, unknown> = {
-        ...rawArgs,
-        ...(userId ? { userId } : {}),
-      };
+      const toolArgs: Record<string, unknown> = { ...rawArgs };
+      if (userId) {
+        toolArgs.userId = userId;
+      } else {
+        delete toolArgs.userId;
+        delete toolArgs.user_id;
+      }
 
       const rpcRes = await handleMcpJsonRpc({
         jsonrpc: "2.0",
@@ -653,6 +657,7 @@ export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
           data = await manageRecurringRule(
             String(args.ruleId ?? args.rule_id ?? ""),
             action,
+            typeof uid === "string" ? uid : undefined,
           );
         } else {
           throw new ServiceError(
@@ -662,10 +667,12 @@ export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
           );
         }
       } else if (toolName === "run_recurring_cycle") {
+        const uid = args.userId ?? args.user_id;
         const cyc = args.cycleKey ?? args.cycle_key;
         data = await runRecurringCycle(
           String(args.ruleId ?? args.rule_id ?? ""),
           typeof cyc === "string" ? cyc : undefined,
+          typeof uid === "string" ? uid : undefined,
         );
       } else if (toolName === "validate_voucher") {
         const vCode = args.code ?? args.voucherCode ?? args.voucher_code;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   ChevronDown,
   ChevronUp,
@@ -144,6 +145,7 @@ function getRuleStatusBadge(status: AgentRecurringRule["status"]): {
 export interface AgentOfferCompareCardProps {
   productId: string;
   initialData?: AgentCompareOffersResult;
+  authenticated?: boolean;
   walletBalanceVnd: number;
   onClose: () => void;
   onOrderCompleted: (msg: string, orderCode?: string | null) => void;
@@ -153,6 +155,7 @@ export interface AgentOfferCompareCardProps {
 export function AgentOfferCompareCard({
   productId,
   initialData,
+  authenticated = false,
   walletBalanceVnd,
   onClose,
   onOrderCompleted,
@@ -360,11 +363,34 @@ export function AgentOfferCompareCard({
               );
             })}
           </div>
-          <span className="text-[11px] text-[#9AA0A6]">
-            Ví Credit:{" "}
-            <strong className="text-[#E5C17B]">{formatVnd(walletBalanceVnd)}</strong>
-          </span>
+          {authenticated ? (
+            <span className="text-[11px] text-[#9AA0A6]">
+              Ví Credit:{" "}
+              <strong className="text-[#E5C17B]">{formatVnd(walletBalanceVnd)}</strong>
+            </span>
+          ) : (
+            <Link
+              href="/tai-khoan"
+              className="text-[11px] text-[#E5C17B] hover:underline font-medium"
+            >
+              Đăng nhập để dùng Ví Credit →
+            </Link>
+          )}
         </div>
+
+        {!authenticated && (
+          <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Mua bằng <strong>Ví Credit</strong> &amp; <strong>đặt định kỳ</strong> yêu cầu đăng nhập (kèm SĐT &amp; Địa chỉ để đồng bộ tra cứu đơn).
+            </span>
+            <Link
+              href="/tai-khoan"
+              className="px-3 py-1 rounded-full bg-amber-400 text-[#131314] font-semibold hover:bg-amber-300 transition-colors shrink-0"
+            >
+              Đăng nhập / Đăng ký
+            </Link>
+          </div>
+        )}
 
         {loading ? (
           <div className="py-8 flex items-center justify-center gap-2.5 text-xs text-[#9AA0A6]">
@@ -498,26 +524,35 @@ export function AgentOfferCompareCard({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={!canBuy || orderingOfferId !== null}
-                          onClick={() => void handleQuickCreditOrder(offer)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                            isTop
-                              ? "bg-emerald-500 text-[#131314] hover:bg-emerald-400"
-                              : "bg-white text-[#131314] hover:bg-white/90"
-                          }`}
-                          title={
-                            insufficientBalance
-                              ? "Số dư ví hiện tại thấp hơn tổng tiền — vẫn có thể bấm để kiểm tra"
-                              : "Thanh toán tức thì từ Ví Credit"
-                          }
-                        >
-                          {orderingOfferId === offer.offerId && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          )}
-                          <span>Mua bằng Credit</span>
-                        </button>
+                        {authenticated ? (
+                          <button
+                            type="button"
+                            disabled={!canBuy || orderingOfferId !== null}
+                            onClick={() => void handleQuickCreditOrder(offer)}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                              isTop
+                                ? "bg-emerald-500 text-[#131314] hover:bg-emerald-400"
+                                : "bg-white text-[#131314] hover:bg-white/90"
+                            }`}
+                            title={
+                              insufficientBalance
+                                ? "Số dư ví hiện tại thấp hơn tổng tiền — vẫn có thể bấm để kiểm tra"
+                                : "Thanh toán tức thì từ Ví Credit"
+                            }
+                          >
+                            {orderingOfferId === offer.offerId && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            )}
+                            <span>Mua bằng Credit</span>
+                          </button>
+                        ) : (
+                          <Link
+                            href="/tai-khoan"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/10 text-[#E5C17B] border border-[#E5C17B]/35 hover:bg-white/15 transition-colors"
+                          >
+                            Đăng nhập để mua Credit
+                          </Link>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -676,14 +711,23 @@ export function AgentOfferCompareCard({
                     </select>
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={creatingRule}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#E5C17B] text-[#131314] hover:bg-[#edd094] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {creatingRule && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Lưu lịch tự mua</span>
-                  </button>
+                  {authenticated ? (
+                    <button
+                      type="submit"
+                      disabled={creatingRule}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#E5C17B] text-[#131314] hover:bg-[#edd094] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {creatingRule && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Lưu lịch tự mua</span>
+                    </button>
+                  ) : (
+                    <Link
+                      href="/tai-khoan"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-amber-400 text-[#131314] hover:bg-amber-300 text-xs font-semibold transition-colors"
+                    >
+                      Đăng nhập để lưu lịch
+                    </Link>
+                  )}
                 </div>
               </form>
             )}
@@ -709,6 +753,7 @@ export function AgentOfferCompareCard({
 export interface AgentCommerceDrawerProps {
   open: boolean;
   onClose: () => void;
+  authenticated?: boolean;
   wallet: AgentWalletSummary | null;
   rules: AgentRecurringRule[];
   orders: AgentOrderSummary[];
@@ -722,6 +767,7 @@ type DrawerTab = "rules" | "orders" | "wallet";
 export function AgentCommerceDrawer({
   open,
   onClose,
+  authenticated = false,
   wallet,
   rules,
   orders,
@@ -866,10 +912,18 @@ export function AgentCommerceDrawer({
               Agent Commerce
             </h2>
             <p className="text-xs text-[#9AA0A6] truncate">
-              Số dư Ví Credit:{" "}
-              <span className="text-[#E5C17B] font-semibold">
-                {formatVnd(wallet?.balanceVnd ?? 0)}
-              </span>
+              {authenticated ? (
+                <>
+                  Số dư Ví Credit:{" "}
+                  <span className="text-[#E5C17B] font-semibold">
+                    {formatVnd(wallet?.balanceVnd ?? 0)}
+                  </span>
+                </>
+              ) : (
+                <Link href="/tai-khoan" className="text-[#E5C17B] hover:underline">
+                  Chưa đăng nhập · Bấm để đăng nhập kích hoạt Ví Credit →
+                </Link>
+              )}
             </p>
           </div>
           <button
@@ -926,6 +980,19 @@ export function AgentCommerceDrawer({
 
         {/* Drawer Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {!authenticated && (
+            <div className="p-3.5 rounded-xl bg-amber-950/35 border border-amber-500/35 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Vui lòng <strong>đăng nhập tài khoản</strong> (và cập nhật Số điện thoại, Địa chỉ tại /tai-khoan) để sử dụng Ví Credit và theo dõi đơn hàng đồng bộ.
+              </span>
+              <Link
+                href="/tai-khoan"
+                className="px-3 py-1.5 rounded-full bg-amber-400 text-[#131314] font-semibold hover:bg-amber-300 transition-colors shrink-0"
+              >
+                Đăng nhập ngay
+              </Link>
+            </div>
+          )}
           {cycleBanner && activeTab !== "wallet" && (
             <div
               className={`p-3.5 rounded-xl border text-xs space-y-1 ${
@@ -1274,7 +1341,7 @@ export function AgentCommerceDrawer({
                 </p>
 
                 <p className="text-xs text-[#9AA0A6]">
-                  Số dư Ví Credit được Quản trị viên cấp phát tại trang Quản trị (tab Cấp Credit).
+                  Tài khoản mới khởi tạo với 0 ₫. Số dư Ví Credit được Quản trị viên cấp phát theo tài khoản tại trang Quản trị (tab Cấp Credit).
                 </p>
               </div>
 

@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_mcp_logs_created ON mcp_logs(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS agent_wallets (
   user_id TEXT PRIMARY KEY,
-  balance_vnd INTEGER NOT NULL DEFAULT 10000000,
+  balance_vnd INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
 

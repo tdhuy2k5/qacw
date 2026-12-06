@@ -18,7 +18,7 @@ interface CreditAccountItem {
 
 export function AdminCreditIsland() {
   const [accounts, setAccounts] = useState<CreditAccountItem[]>([]);
-  const [selectedUserId, setSelectedUserId] = useState("usr-guest-agent");
+  const [selectedUserId, setSelectedUserId] = useState("");
   const [amountVnd, setAmountVnd] = useState(2000000);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
@@ -38,7 +38,11 @@ export function AdminCreditIsland() {
         error?: { message?: string };
       };
       if (json.ok && json.data) {
-        setAccounts(json.data.accounts);
+        const loaded = json.data.accounts;
+        setAccounts(loaded);
+        setSelectedUserId((prev) =>
+          loaded.some((a) => a.userId === prev) ? prev : (loaded[0]?.userId ?? ""),
+        );
       } else if (json.error?.message) {
         setFeedback({ type: "error", text: json.error.message });
       }

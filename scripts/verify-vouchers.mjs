@@ -198,8 +198,31 @@ async function main() {
     });
     assert.equal(reuseChatPreview.status, 409);
 
-    // 7. Generate Credit voucher & redeem via Agent Commerce Credit Purchase (/api/agent/orders)
-    const walletBefore = await fetch(`${BASE}/api/agent/wallet`).then((r) => r.json());
+    // 7. Generate Credit voucher & redeem via authenticated Agent Commerce Credit Purchase (/api/agent/orders)
+    const creditBuyerReg = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: "voucher_credit_buyer",
+        password: "password123",
+        displayName: "Khách Voucher Credit",
+        phone: "0908776655",
+        shippingAddress: "45 Lý Tự Trọng, Q.1, TP.HCM",
+      }),
+    });
+    assert.equal(creditBuyerReg.status, 201);
+    const creditBuyerJson = await creditBuyerReg.json();
+    const creditBuyerCookie = creditBuyerReg.headers.get("set-cookie").split(";")[0];
+
+    await fetch(`${BASE}/api/admin/credit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ userId: creditBuyerJson.data.userId, amountVnd: 1000000 }),
+    });
+
+    const walletBefore = await fetch(`${BASE}/api/agent/wallet`, {
+      headers: { Cookie: creditBuyerCookie },
+    }).then((r) => r.json());
     const cmpRes = await fetch(`${BASE}/api/agent/compare?productId=prod-pad-corgi-deskmat`).then(
       (r) => r.json(),
     );
@@ -220,7 +243,7 @@ async function main() {
 
     const creditOrderRes = await fetch(`${BASE}/api/agent/orders`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: creditBuyerCookie },
       body: JSON.stringify({
         offerId: bestOffer.offerId,
         quantity: 1,
@@ -239,9 +262,9 @@ async function main() {
       walletBefore.data.balanceVnd - expectedTotal,
     );
 
-    // Verify mirrored main order is PAID and stores discount/voucher
+    // Verify mirrored main order is PAID and stores real customer phone & discount/voucher
     const lookupMirrored = await fetch(
-      `${BASE}/api/orders/lookup?orderCode=${encodeURIComponent(creditOrderJson.data.mirroredOrderCode)}&phone=4567`,
+      `${BASE}/api/orders/lookup?orderCode=${encodeURIComponent(creditOrderJson.data.mirroredOrderCode)}&phone=6655`,
     );
     assert.equal(lookupMirrored.status, 200);
     const lookupMirroredJson = await lookupMirrored.json();
@@ -253,7 +276,7 @@ async function main() {
     // Verify single-use on Credit order as well
     const reuseCreditRes = await fetch(`${BASE}/api/agent/orders`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: creditBuyerCookie },
       body: JSON.stringify({
         offerId: bestOffer.offerId,
         quantity: 1,
@@ -362,7 +385,7 @@ async function main() {
     assert.equal(custSession.data.authenticated, true);
     assert.equal(custSession.data.addresses.length, 1);
 
-    // 10. Credit top-up locked to ADMIN only; Admin can grant credit to users/guest
+    // 10. Credit top-up locked to ADMIN only; Admin can grant credit to registered users (no guest wallet)
     const guestTopupBlocked = await fetch(`${BASE}/api/agent/wallet`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -372,6 +395,20 @@ async function main() {
 
     const adminCreditUnauth = await fetch(`${BASE}/api/admin/credit`);
     assert.equal(adminCreditUnauth.status, 401);
+
+    const creditListBefore = await fetch(`${BASE}/api/admin/credit`, {
+      headers: { Cookie: cookie },
+    }).then((r) => r.json());
+    assert.equal(
+      creditListBefore.data.accounts.some((a) => a.userId === "usr-guest-agent"),
+      false,
+      "Guest wallet usr-guest-agent should not exist anymore",
+    );
+    const custAccBefore = creditListBefore.data.accounts.find(
+      (a) => a.username === "voucher_addr_user",
+    );
+    assert.ok(custAccBefore);
+    assert.equal(custAccBefore.balanceVnd, 0, "New registered customer starts with 0 VND Credit");
 
     const staffLoginRes = await fetch(`${BASE}/api/auth/login`, {
       method: "POST",
@@ -383,30 +420,22 @@ async function main() {
     const staffCreditBlocked = await fetch(`${BASE}/api/admin/credit`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: staffCookie },
-      body: JSON.stringify({ userId: "usr-guest-agent", amountVnd: 500000 }),
+      body: JSON.stringify({ userId: custAccBefore.userId, amountVnd: 500000 }),
     });
     assert.equal(staffCreditBlocked.status, 403);
-
-    const creditListBefore = await fetch(`${BASE}/api/admin/credit`, {
-      headers: { Cookie: cookie },
-    }).then((r) => r.json());
-    const guestAccBefore = creditListBefore.data.accounts.find(
-      (a) => a.userId === "usr-guest-agent",
-    );
-    assert.ok(guestAccBefore);
 
     const grantRes = await fetch(`${BASE}/api/admin/credit`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
       body: JSON.stringify({
-        userId: "usr-guest-agent",
+        userId: custAccBefore.userId,
         amountVnd: 1500000,
         note: "Admin test cấp Credit",
       }),
     });
     assert.equal(grantRes.status, 200);
     const grantJson = await grantRes.json();
-    assert.equal(grantJson.data.wallet.balanceVnd, guestAccBefore.balanceVnd + 1500000);
+    assert.equal(grantJson.data.wallet.balanceVnd, custAccBefore.balanceVnd + 1500000);
 
     console.log("ALL VOUCHER, GUEST ADDRESS & ADMIN CREDIT CHECKS PASSED!");
   } finally {

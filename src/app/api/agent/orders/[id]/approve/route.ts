@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
 import { getAdminTokenFromCookies, handleApiError, ok } from "@/lib/api-response";
-import { approvePendingOrder } from "@/services/AgentCommerceService";
+import {
+  approvePendingOrder,
+  requireAuthenticatedAgentUserId,
+} from "@/services/AgentCommerceService";
 import { tryGetUserIdFromToken } from "@/services/AuthService";
 
 export async function POST(
@@ -10,7 +13,7 @@ export async function POST(
   try {
     const { id } = await params;
     const token = await getAdminTokenFromCookies();
-    const userId = await tryGetUserIdFromToken(token);
+    const userId = requireAuthenticatedAgentUserId(await tryGetUserIdFromToken(token));
     const result = await approvePendingOrder(id, userId);
     return ok(result);
   } catch (err) {

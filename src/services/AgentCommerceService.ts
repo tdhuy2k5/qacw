@@ -19,8 +19,8 @@ import type {
   ProductSummary,
 } from "@/types/domain";
 
-const DEFAULT_GUEST_AGENT_ID = "usr-guest-agent";
-const INITIAL_WALLET_BALANCE_VND = 10_000_000;
+const LEGACY_GUEST_AGENT_ID = "usr-guest-agent";
+const INITIAL_WALLET_BALANCE_VND = 0;
 
 const VALID_PREFERENCES: AgentPreference[] = [
   "balanced",
@@ -412,18 +412,6 @@ async function ensureWalletInTx(
       now,
     );
 
-    await db.run(
-      `INSERT INTO agent_credit_transactions (
-        id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
-      ) VALUES (?, ?, ?, 'TOPUP', ?, NULL, ?, ?)`,
-      `txn-${crypto.randomUUID().slice(0, 8)}`,
-      uid,
-      INITIAL_WALLET_BALANCE_VND,
-      INITIAL_WALLET_BALANCE_VND,
-      "Số dư Credit khởi tạo cho Agent Commerce",
-      now,
-    );
-
     wallet = {
       user_id: uid,
       balance_vnd: INITIAL_WALLET_BALANCE_VND,
@@ -597,6 +585,71 @@ async function ensureProductMarketDataInTx(
   }
 }
 
+async function resolveRealCustomerShippingInTx(
+  db: AppDb,
+  userId: string,
+): Promise<{
+  userId: string;
+  customerName: string;
+  customerPhone: string;
+  shippingAddress: string;
+}> {
+  const userRow = await db.get<{
+    id: string;
+    display_name: string;
+    phone: string;
+    shipping_address: string;
+  }>("SELECT id, display_name, phone, shipping_address FROM users WHERE id = ?", userId);
+
+  if (!userRow) {
+    throw new ServiceError(
+      "UNAUTHORIZED",
+      "Không tìm thấy tài khoản khách hàng. Vui lòng đăng nhập lại trước khi mua bằng Ví Credit.",
+      401,
+    );
+  }
+
+  const defaultAddr = await db.get<{
+    recipient_name: string;
+    phone: string;
+    full_address: string;
+  }>(
+    `SELECT recipient_name, phone, full_address
+     FROM user_addresses
+     WHERE user_id = ?
+     ORDER BY is_default DESC, updated_at DESC, created_at DESC
+     LIMIT 1`,
+    userRow.id,
+  );
+
+  const customerName = (defaultAddr?.recipient_name || userRow.display_name || "").trim();
+  const customerPhone = (defaultAddr?.phone || userRow.phone || "").trim();
+  const shippingAddress = (defaultAddr?.full_address || userRow.shipping_address || "").trim();
+
+  if (!customerPhone) {
+    throw new ServiceError(
+      "PROFILE_PHONE_REQUIRED",
+      "Tài khoản chưa có Số điện thoại nhận hàng. Vui lòng cập nhật Số điện thoại và Địa chỉ trong Trang cá nhân (/tai-khoan) trước khi đặt mua bằng Ví Credit.",
+      400,
+    );
+  }
+
+  if (!shippingAddress) {
+    throw new ServiceError(
+      "PROFILE_ADDRESS_REQUIRED",
+      "Tài khoản chưa có Địa chỉ nhận hàng. Vui lòng cập nhật Địa chỉ trong Trang cá nhân (/tai-khoan) trước khi đặt mua bằng Ví Credit.",
+      400,
+    );
+  }
+
+  return {
+    userId: userRow.id,
+    customerName: customerName || "Khách hàng",
+    customerPhone,
+    shippingAddress,
+  };
+}
+
 async function mirrorPaidOrderToMainOrdersInTx(
   db: AppDb,
   params: {
@@ -615,19 +668,11 @@ async function mirrorPaidOrderToMainOrdersInTx(
     createdAt: string;
   },
 ): Promise<string | null> {
-  const userRow = await db.get<{
-    id: string;
-    display_name: string;
-    phone: string;
-    shipping_address: string;
-  }>("SELECT id, display_name, phone, shipping_address FROM users WHERE id = ?", params.userId);
-
-  const mirrorUserId = userRow ? userRow.id : null;
-  const customerName = userRow?.display_name?.trim() || "Khách hàng Agent AI";
-  const customerPhone = userRow?.phone?.trim() || "0901234567";
-  const shippingAddress = userRow
-    ? userRow.shipping_address?.trim() || "TP. HCM"
-    : "Đặt tự động qua Agent Commerce (Ví Credit)";
+  const shipping = await resolveRealCustomerShippingInTx(db, params.userId);
+  const mirrorUserId = shipping.userId;
+  const customerName = shipping.customerName;
+  const customerPhone = shipping.customerPhone;
+  const shippingAddress = shipping.shippingAddress;
 
   const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
   const itemsSummary = `${params.productName} x${params.quantity}`;
@@ -878,6 +923,7 @@ async function placeCreditOrderInTx(
   mirroredOrderCode: string | null;
 }> {
   const uid = resolveAgentUserId(input.userId);
+  await resolveRealCustomerShippingInTx(db, uid);
   const qty = input.quantity ?? 1;
   if (!Number.isFinite(Number(qty)) || !Number.isInteger(Number(qty)) || qty <= 0) {
     throw new ServiceError("VALIDATION_ERROR", "Số lượng đặt hàng phải là số nguyên dương.", 400);
@@ -1160,17 +1206,32 @@ async function fetchRecurringRuleById(
 }
 
 /**
- * Chuẩn hóa userId cho Agent Commerce, mặc định trả về `usr-guest-agent`.
+ * Bắt buộc người dùng phải đăng nhập tài khoản thật (không dùng tài khoản Khách vãng lai).
  */
-export function resolveAgentUserId(userId?: string | null): string {
-  return userId && userId.trim() ? userId.trim() : DEFAULT_GUEST_AGENT_ID;
+export function requireAuthenticatedAgentUserId(userId?: string | null): string {
+  const uid = userId?.trim();
+  if (!uid || uid === LEGACY_GUEST_AGENT_ID) {
+    throw new ServiceError(
+      "UNAUTHORIZED",
+      "Vui lòng đăng nhập tài khoản để sử dụng Ví Credit và đặt mua qua Agent.",
+      401,
+    );
+  }
+  return uid;
 }
 
 /**
- * Đảm bảo ví Credit tồn tại cho userId (tự khởi tạo 10.000.000 ₫ nếu chưa có).
+ * Chuẩn hóa userId cho Agent Commerce (yêu cầu đã đăng nhập).
+ */
+export function resolveAgentUserId(userId?: string | null): string {
+  return requireAuthenticatedAgentUserId(userId);
+}
+
+/**
+ * Đảm bảo ví Credit tồn tại cho userId đã đăng nhập (mặc định khởi tạo 0 ₫).
  */
 export async function ensureWallet(userId?: string): Promise<AgentWalletSummary> {
-  const uid = resolveAgentUserId(userId);
+  const uid = requireAuthenticatedAgentUserId(userId);
   return withTransaction((db) => ensureWalletInTx(db, uid));
 }
 
@@ -1193,15 +1254,13 @@ export interface AdminCreditAccountItem {
 }
 
 /**
- * Liệt kê tất cả ví Credit (bao gồm ví Khách vãng lai mặc định & từng user) cho trang Admin.
+ * Liệt kê tất cả ví Credit của người dùng đã đăng ký cho trang Admin.
  */
 export async function listAdminCreditAccounts(
   adminToken: string,
 ): Promise<AdminCreditAccountItem[]> {
   await verifyAdminSession(adminToken, true);
   return withTransaction(async (db) => {
-    await ensureWalletInTx(db, DEFAULT_GUEST_AGENT_ID);
-
     const userRows = await db.all<{
       id: string;
       username: string;
@@ -1213,25 +1272,12 @@ export async function listAdminCreditAccounts(
        ORDER BY CASE role WHEN 'CUSTOMER' THEN 0 WHEN 'STAFF' THEN 1 ELSE 2 END, created_at ASC`,
     );
 
-    const accounts: Array<{
-      userId: string;
-      username: string;
-      displayName: string;
-      role: string;
-    }> = [
-      {
-        userId: DEFAULT_GUEST_AGENT_ID,
-        username: "guest-agent",
-        displayName: "Khách vãng lai (Agent Guest mặc định)",
-        role: "GUEST",
-      },
-      ...userRows.map((u) => ({
-        userId: u.id,
-        username: u.username,
-        displayName: u.display_name,
-        role: u.role,
-      })),
-    ];
+    const accounts = userRows.map((u) => ({
+      userId: u.id,
+      username: u.username,
+      displayName: u.display_name,
+      role: u.role,
+    }));
 
     const out: AdminCreditAccountItem[] = [];
     for (const acc of accounts) {
@@ -1270,7 +1316,14 @@ export async function adminGrantCreditToUser(
   input: { userId?: string; amountVnd: number; note?: string },
 ): Promise<AgentWalletSummary> {
   await verifyAdminSession(adminToken, true);
-  const uid = resolveAgentUserId(input.userId);
+  const uid = input.userId?.trim();
+  if (!uid || uid === LEGACY_GUEST_AGENT_ID) {
+    throw new ServiceError(
+      "VALIDATION_ERROR",
+      "Vui lòng chọn tài khoản thành viên hợp lệ để cấp Credit.",
+      400,
+    );
+  }
   const cleanNote =
     input.note?.trim() || `Quản trị viên cấp ${formatVnd(Number(input.amountVnd) || 0)} vào Ví Credit`;
   return topUpWallet(uid, input.amountVnd, cleanNote);
@@ -1293,8 +1346,19 @@ export async function topUpWallet(
     );
   }
 
-  const uid = resolveAgentUserId(userId);
+  const uid = requireAuthenticatedAgentUserId(userId);
   return withTransaction(async (db) => {
+    const userExists = await db.get<{ id: string }>(
+      "SELECT id FROM users WHERE id = ?",
+      uid,
+    );
+    if (!userExists) {
+      throw new ServiceError(
+        "USER_NOT_FOUND",
+        "Không tìm thấy tài khoản người dùng để cấp Credit.",
+        404,
+      );
+    }
     const current = await ensureWalletInTx(db, uid);
     const now = new Date().toISOString();
     const newBalance = current.balanceVnd + amount;
@@ -1391,7 +1455,7 @@ export async function createRecurringRule(input: {
   minRating?: number;
   preference?: AgentPreference;
 }): Promise<AgentRecurringRule> {
-  const uid = resolveAgentUserId(input.userId);
+  const uid = requireAuthenticatedAgentUserId(input.userId);
   const quantity = input.quantity ?? 1;
   const intervalDays = input.intervalDays ?? 30;
   const maxTotalVnd = Number(input.maxTotalVnd);
@@ -1419,6 +1483,7 @@ export async function createRecurringRule(input: {
   }
 
   return withTransaction(async (db) => {
+    await resolveRealCustomerShippingInTx(db, uid);
     const product = await resolveActiveProductInTx(db, input.productId);
     await ensureProductMarketDataInTx(db, product);
     await ensureWalletInTx(db, uid);
@@ -1467,6 +1532,7 @@ export async function createRecurringRule(input: {
 export async function manageRecurringRule(
   ruleId: string,
   action: "pause" | "resume" | "cancel",
+  userId?: string,
 ): Promise<AgentRecurringRule> {
   const cleanId = ruleId?.trim();
   if (!cleanId) {
@@ -1475,6 +1541,8 @@ export async function manageRecurringRule(
   if (action !== "pause" && action !== "resume" && action !== "cancel") {
     throw new ServiceError("VALIDATION_ERROR", "Hành động không hợp lệ (pause | resume | cancel).", 400);
   }
+
+  const callerUid = userId !== undefined ? requireAuthenticatedAgentUserId(userId) : null;
 
   const nextStatus =
     action === "pause" ? "PAUSED" : action === "resume" ? "ACTIVE" : "CANCELLED";
@@ -1496,6 +1564,13 @@ export async function manageRecurringRule(
 
     if (!existing) {
       throw new ServiceError("RULE_NOT_FOUND", "Không tìm thấy lịch mua định kỳ.", 404);
+    }
+    if (callerUid && existing.user_id !== callerUid) {
+      throw new ServiceError(
+        "FORBIDDEN",
+        "Bạn không có quyền thao tác lịch mua định kỳ này.",
+        403,
+      );
     }
 
     const now = new Date().toISOString();
@@ -1565,11 +1640,13 @@ export async function listRecurringRules(
 export async function runRecurringCycle(
   ruleId: string,
   cycleKey?: string,
+  userId?: string,
 ): Promise<AgentCycleResult> {
   const cleanId = ruleId?.trim();
   if (!cleanId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu mã lịch mua định kỳ (ruleId).", 400);
   }
+  const callerUid = userId !== undefined ? requireAuthenticatedAgentUserId(userId) : null;
 
   return withTransaction(async (db) => {
     const rule = await db.get<{
@@ -1589,6 +1666,13 @@ export async function runRecurringCycle(
 
     if (!rule) {
       throw new ServiceError("RULE_NOT_FOUND", "Không tìm thấy lịch mua định kỳ.", 404);
+    }
+    if (callerUid && rule.user_id !== callerUid) {
+      throw new ServiceError(
+        "FORBIDDEN",
+        "Bạn không có quyền chạy chu kỳ lịch mua định kỳ này.",
+        403,
+      );
     }
 
     const now = new Date().toISOString();
@@ -1913,13 +1997,18 @@ export async function approvePendingOrder(
       throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng Agent.", 404);
     }
 
-    if (userId && userId.trim() && orderRow.user_id !== resolveAgentUserId(userId)) {
-      throw new ServiceError(
-        "FORBIDDEN",
-        "Bạn không có quyền phê duyệt đơn hàng này.",
-        403,
-      );
+    if (userId !== undefined) {
+      const callerUid = requireAuthenticatedAgentUserId(userId);
+      if (orderRow.user_id !== callerUid) {
+        throw new ServiceError(
+          "FORBIDDEN",
+          "Bạn không có quyền phê duyệt đơn hàng này.",
+          403,
+        );
+      }
     }
+
+    await resolveRealCustomerShippingInTx(db, orderRow.user_id);
 
     if (orderRow.status !== "PENDING_APPROVAL") {
       throw new ServiceError(

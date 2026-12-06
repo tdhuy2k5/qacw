@@ -1,7 +1,11 @@
 import { NextRequest } from "next/server";
-import { handleApiError, ok } from "@/lib/api-response";
+import { getAdminTokenFromCookies, handleApiError, ok } from "@/lib/api-response";
 import { ServiceError } from "@/lib/errors";
-import { manageRecurringRule } from "@/services/AgentCommerceService";
+import {
+  manageRecurringRule,
+  requireAuthenticatedAgentUserId,
+} from "@/services/AgentCommerceService";
+import { tryGetUserIdFromToken } from "@/services/AuthService";
 
 export async function POST(
   request: NextRequest,
@@ -9,6 +13,8 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    const token = await getAdminTokenFromCookies();
+    const userId = requireAuthenticatedAgentUserId(await tryGetUserIdFromToken(token));
     const body = (await request.json()) as {
       action?: "pause" | "resume" | "cancel";
     };
@@ -24,7 +30,7 @@ export async function POST(
       );
     }
 
-    const rule = await manageRecurringRule(id, body.action);
+    const rule = await manageRecurringRule(id, body.action, userId);
     return ok({ rule });
   } catch (err) {
     return handleApiError(err);

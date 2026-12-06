@@ -664,19 +664,6 @@ async function ensureAgentCommerceSeeded(db: AppDb): Promise<void> {
       );
     }
   }
-
-  await db.run(
-    `INSERT OR IGNORE INTO agent_wallets (user_id, balance_vnd, updated_at)
-     VALUES ('usr-guest-agent', 10000000, ?)`,
-    now,
-  );
-
-  await db.run(
-    `INSERT OR IGNORE INTO agent_credit_transactions (
-       id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
-     ) VALUES ('txn-seed-guest-1', 'usr-guest-agent', 10000000, 'TOPUP', 10000000, NULL, 'Số dư Credit khởi tạo cho Agent Commerce', ?)`,
-    now,
-  );
 }
 
 async function ensureVouchersSeeded(db: AppDb): Promise<void> {

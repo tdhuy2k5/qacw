@@ -200,7 +200,7 @@ export function AiChatWorkspaceIsland() {
 
   useEffect(() => {
     void refreshAgentData();
-  }, [refreshAgentData]);
+  }, [refreshAgentData, session.authenticated, session.userId]);
 
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -469,13 +469,26 @@ export function AiChatWorkspaceIsland() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Live Credit Wallet pill (read-only; managed by Admin) */}
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#1E1F20] border border-white/12 text-xs">
-              <span className="text-[#9AA0A6]">Ví:</span>
-              <span className="font-semibold text-[#E5C17B] whitespace-nowrap">
-                {formatVnd(wallet?.balanceVnd ?? 0)}
-              </span>
-            </div>
+            {/* Live Credit Wallet pill (requires login; managed by Admin) */}
+            {session.authenticated ? (
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#1E1F20] border border-white/12 text-xs">
+                <span className="text-[#9AA0A6]">Ví:</span>
+                <span className="font-semibold text-[#E5C17B] whitespace-nowrap">
+                  {formatVnd(wallet?.balanceVnd ?? 0)}
+                </span>
+              </div>
+            ) : (
+              <Link
+                href="/tai-khoan"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E1F20] hover:bg-[#282A2C] border border-[#E5C17B]/35 text-xs text-[#E5C17B] transition-colors"
+                title="Đăng nhập tài khoản để sử dụng Ví Credit & đặt mua định kỳ"
+              >
+                <span>Ví Credit:</span>
+                <span className="font-semibold underline underline-offset-2 whitespace-nowrap">
+                  Đăng nhập
+                </span>
+              </Link>
+            )}
 
             {/* Agent Commerce Drawer Trigger */}
             <button
@@ -747,6 +760,7 @@ export function AiChatWorkspaceIsland() {
                             key={`${activeSessionId}-${idx}-${msg.compareProductId ?? msg.comparison!.product.id}`}
                             productId={msg.compareProductId ?? msg.comparison!.product.id}
                             initialData={msg.comparison}
+                            authenticated={session.authenticated}
                             walletBalanceVnd={wallet?.balanceVnd ?? 0}
                             onClose={() => dismissMessageComparison(idx)}
                             onOrderCompleted={(notice, orderCode) => {
@@ -908,6 +922,7 @@ export function AiChatWorkspaceIsland() {
       <AgentCommerceDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
+        authenticated={session.authenticated}
         wallet={wallet}
         rules={agentRules}
         orders={agentOrders}
