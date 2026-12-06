@@ -4,7 +4,7 @@ import { verifyAnySession } from "@/services/AuthService";
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const session = verifyAnySession(token);
+    const session = await verifyAnySession(token);
     return ok({
       authenticated: true,
       userId: session.userId,

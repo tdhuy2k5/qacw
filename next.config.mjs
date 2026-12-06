@@ -3,7 +3,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ["node:sqlite"],
+  serverExternalPackages: ["@libsql/client"],
 };
 
 export default nextConfig;

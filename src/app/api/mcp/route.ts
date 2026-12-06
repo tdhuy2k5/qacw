@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { MCP_TOOLS_CATALOG } from "@/services/AdminService";
 import { handleMcpJsonRpc, type JsonRpcRequest } from "@/services/McpService";
 
+export const maxDuration = 60;
+
 export async function GET() {
   return NextResponse.json({
-    name: "qacw-truong-son-bao-cac-mcp",
+    name: "qacw-nullh2o-gear-mcp",
     protocol: "JSON-RPC 2.0",
     endpoint: "/api/mcp",
     tools: MCP_TOOLS_CATALOG,
@@ -14,7 +16,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as JsonRpcRequest;
-    const response = handleMcpJsonRpc(body);
+    const response = await handleMcpJsonRpc(body);
     return NextResponse.json(response, { status: 200 });
   } catch {
     return NextResponse.json(

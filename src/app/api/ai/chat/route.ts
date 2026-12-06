@@ -4,6 +4,8 @@ import { tryGetUserIdFromToken } from "@/services/AuthService";
 import { chatWithHerbalist } from "@/services/McpService";
 import type { AiQuickOrderInput, ChatMessage } from "@/types/domain";
 
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
@@ -12,7 +14,7 @@ export async function POST(request: NextRequest) {
       quickOrder?: AiQuickOrderInput;
     };
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
+    const userId = await tryGetUserIdFromToken(token);
     const result = await chatWithHerbalist(
       body.message ?? "",
       body.history,

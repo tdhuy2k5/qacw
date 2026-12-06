@@ -88,18 +88,17 @@ interface GeminiContentTurn {
   parts: GeminiPart[];
 }
 
-function recordMcpLog(
+async function recordMcpLog(
   toolName: string,
   requestSummary: string,
   responseStatus: "OK" | "ERROR",
   durationMs: number,
-): void {
+): Promise<void> {
   try {
-    const db = getDb();
-    db.prepare(
+    const db = await getDb();
+    await db.run(
       `INSERT INTO mcp_logs (id, tool_name, request_summary, response_status, duration_ms, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-    ).run(
       `mcp-${crypto.randomUUID().slice(0, 8)}`,
       toolName,
       requestSummary.slice(0, 200),
@@ -152,6 +151,7 @@ async function callGeminiWithFallback(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(bodyObj),
+          signal: AbortSignal.timeout(20000),
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Network error";
@@ -314,7 +314,7 @@ async function generateGeminiRagReply(
         ...(userId ? { userId } : {}),
       };
 
-      const rpcRes = handleMcpJsonRpc({
+      const rpcRes = await handleMcpJsonRpc({
         jsonrpc: "2.0",
         id: `gemini-fn-${round}-${mcpToolsCalled.length + 1}`,
         method: "tools/call",
@@ -378,7 +378,7 @@ export async function chatWithHerbalist(
   userId?: string,
 ): Promise<AiChatResponse> {
   if (quickOrder) {
-    const rpcRes = handleMcpJsonRpc({
+    const rpcRes = await handleMcpJsonRpc({
       jsonrpc: "2.0",
       id: `ai-chat-${Date.now()}`,
       method: "tools/call",
@@ -438,7 +438,7 @@ export async function chatWithHerbalist(
       )
       .join("\n\n");
 
-    const userAddrCtx = getUserAiAddressContext(userId);
+    const userAddrCtx = await getUserAiAddressContext(userId);
     const geminiRes = await generateGeminiRagReply(
       cleanMsg,
       history ?? [],
@@ -463,7 +463,7 @@ export async function chatWithHerbalist(
         ? ` + MCP[${geminiRes.mcpToolsCalled.join(",")}]`
         : "";
 
-    recordMcpLog(
+    await recordMcpLog(
       `gemini_rag_chat:${geminiRes.modelUsed}`,
       `q="${cleanMsg.slice(0, 60)}" tools=${geminiRes.mcpToolsCalled.join(",") || "rag"} top=${finalSuggestedProducts.map((p) => p.slug).join(",")}`,
       "OK",
@@ -482,7 +482,7 @@ export async function chatWithHerbalist(
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Lỗi Chat AI / RAG";
-    recordMcpLog("gemini_rag_chat", msg, "ERROR", Date.now() - startedAt);
+    await recordMcpLog("gemini_rag_chat", msg, "ERROR", Date.now() - startedAt);
     throw err;
   }
 }
@@ -494,12 +494,12 @@ export interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
-export function handleMcpJsonRpc(req: JsonRpcRequest): {
+export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
   jsonrpc: "2.0";
   id: string | number | null;
   result?: unknown;
   error?: { code: number; message: string };
-} {
+}> {
   const id = req.id ?? null;
   const method = req.method?.trim();
   const startedAt = Date.now();
@@ -513,14 +513,14 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
   }
 
   if (method === "initialize") {
-    recordMcpLog("initialize", "MCP handshake", "OK", Date.now() - startedAt);
+    await recordMcpLog("initialize", "MCP handshake", "OK", Date.now() - startedAt);
     return {
       jsonrpc: "2.0",
       id,
       result: {
         protocolVersion: "2024-11-05",
         serverInfo: {
-          name: "qacw-truong-son-bao-cac-mcp",
+          name: "qacw-nullh2o-gear-mcp",
           version: "1.0.0",
         },
         capabilities: { tools: {} },
@@ -529,7 +529,7 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
   }
 
   if (method === "tools/list") {
-    recordMcpLog("tools/list", "Discover MCP tools", "OK", Date.now() - startedAt);
+    await recordMcpLog("tools/list", "Discover MCP tools", "OK", Date.now() - startedAt);
     return {
       jsonrpc: "2.0",
       id,
@@ -545,13 +545,13 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
     try {
       let data: unknown;
       if (toolName === "list_products") {
-        data = listProducts({
+        data = await listProducts({
           query: typeof args.query === "string" ? args.query : undefined,
           category: typeof args.category === "string" ? args.category : undefined,
           videoOnly: Boolean(args.videoOnly),
         });
       } else if (toolName === "get_product") {
-        data = getProductBySlug(String(args.slug ?? ""));
+        data = await getProductBySlug(String(args.slug ?? ""));
       } else if (toolName === "create_order") {
         const voucherCodeArg = args.voucherCode ?? args.voucher_code;
         const orderInput: CreateOrderInput = {
@@ -564,13 +564,16 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
             ? (args.items as Array<{ productId: string; quantity: number }>)
             : [],
           channel: "AI MCP",
-          note: typeof args.note === "string" ? args.note : "Đơn tạo qua MCP tool",
+          note: typeof args.note === "string" ? args.note : "Đặt tạo qua MCP tool",
           userId: typeof args.userId === "string" ? args.userId : undefined,
           voucherCode: typeof voucherCodeArg === "string" ? voucherCodeArg : undefined,
         };
-        data = createOrder(orderInput);
+        data = await createOrder(orderInput);
       } else if (toolName === "lookup_order") {
-        data = lookupOrderPublic(String(args.orderCode ?? ""), String(args.phone ?? ""));
+        data = await lookupOrderPublic(
+          String(args.orderCode ?? ""),
+          String(args.phone ?? ""),
+        );
       } else if (toolName === "compare_offers") {
         const prefRaw = typeof args.preference === "string" ? args.preference : undefined;
         const validPrefs: AgentPreference[] = [
@@ -584,18 +587,21 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
           : undefined;
         const minR = args.minRating ?? args.min_rating;
         const maxT = args.maxTotalVnd ?? args.max_total_vnd ?? args.max_total_price;
-        data = compareProductOffers(String(args.productId ?? args.product_id ?? args.slug ?? ""), {
-          preference,
-          minRating: minR != null ? Number(minR) : undefined,
-          maxTotalVnd: maxT != null ? Number(maxT) : undefined,
-        });
+        data = await compareProductOffers(
+          String(args.productId ?? args.product_id ?? args.slug ?? ""),
+          {
+            preference,
+            minRating: minR != null ? Number(minR) : undefined,
+            maxTotalVnd: maxT != null ? Number(maxT) : undefined,
+          },
+        );
       } else if (toolName === "get_wallet_balance") {
         const uid = args.userId ?? args.user_id;
-        data = getWallet(typeof uid === "string" ? uid : undefined);
+        data = await getWallet(typeof uid === "string" ? uid : undefined);
       } else if (toolName === "topup_wallet") {
         const uid = args.userId ?? args.user_id;
         const amt = args.amountVnd ?? args.amount_vnd ?? args.amount;
-        data = topUpWallet(
+        data = await topUpWallet(
           typeof uid === "string" ? uid : undefined,
           Number(amt),
           typeof args.note === "string" ? args.note : undefined,
@@ -605,7 +611,7 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
         const idem = args.idempotencyKey ?? args.idempotency_key;
         const reason = args.decisionReason ?? args.decision_reason;
         const voucherCodeArg = args.voucherCode ?? args.voucher_code;
-        data = placeCreditOrder({
+        data = await placeCreditOrder({
           userId: typeof uid === "string" ? uid : undefined,
           offerId: String(args.offerId ?? args.offer_id ?? ""),
           quantity: args.quantity != null ? Number(args.quantity) : undefined,
@@ -629,7 +635,7 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
         const interval = args.intervalDays ?? args.interval_days;
         const maxT = args.maxTotalVnd ?? args.max_total_vnd ?? args.max_total_price;
         const minR = args.minRating ?? args.min_rating;
-        data = createRecurringRule({
+        data = await createRecurringRule({
           userId: typeof uid === "string" ? uid : undefined,
           productId: String(args.productId ?? args.product_id ?? ""),
           quantity: args.quantity != null ? Number(args.quantity) : undefined,
@@ -642,9 +648,12 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
         const action = typeof args.action === "string" ? args.action : "list";
         const uid = args.userId ?? args.user_id;
         if (action === "list") {
-          data = listRecurringRules(typeof uid === "string" ? uid : undefined);
+          data = await listRecurringRules(typeof uid === "string" ? uid : undefined);
         } else if (action === "pause" || action === "resume" || action === "cancel") {
-          data = manageRecurringRule(String(args.ruleId ?? args.rule_id ?? ""), action);
+          data = await manageRecurringRule(
+            String(args.ruleId ?? args.rule_id ?? ""),
+            action,
+          );
         } else {
           throw new ServiceError(
             "VALIDATION_ERROR",
@@ -654,19 +663,19 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
         }
       } else if (toolName === "run_recurring_cycle") {
         const cyc = args.cycleKey ?? args.cycle_key;
-        data = runRecurringCycle(
+        data = await runRecurringCycle(
           String(args.ruleId ?? args.rule_id ?? ""),
           typeof cyc === "string" ? cyc : undefined,
         );
       } else if (toolName === "validate_voucher") {
         const vCode = args.code ?? args.voucherCode ?? args.voucher_code;
         const sub = args.subtotalVnd ?? args.subtotal_vnd ?? 0;
-        data = previewVoucher(String(vCode ?? ""), Number(sub));
+        data = await previewVoucher(String(vCode ?? ""), Number(sub));
       } else if (toolName === "get_decision_logs") {
         const uid = args.userId ?? args.user_id;
-        data = listAgentDecisionLogs(typeof uid === "string" ? uid : undefined);
+        data = await listAgentDecisionLogs(typeof uid === "string" ? uid : undefined);
       } else {
-        recordMcpLog(
+        await recordMcpLog(
           toolName || "unknown",
           "Unknown tool",
           "ERROR",
@@ -679,7 +688,7 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
         };
       }
 
-      recordMcpLog(
+      await recordMcpLog(
         toolName,
         JSON.stringify(args),
         "OK",
@@ -695,7 +704,7 @@ export function handleMcpJsonRpc(req: JsonRpcRequest): {
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Tool execution failed";
-      recordMcpLog(toolName, msg, "ERROR", Date.now() - startedAt);
+      await recordMcpLog(toolName, msg, "ERROR", Date.now() - startedAt);
       return {
         jsonrpc: "2.0",
         id,

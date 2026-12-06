@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     );
 
     return ok(
-      compareProductOffers(productId, {
+      await compareProductOffers(productId, {
         preference,
         minRating,
         maxTotalVnd,

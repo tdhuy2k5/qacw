@@ -5,7 +5,7 @@ import { getMyProfileAndOrders, updateMyProfile } from "@/services/AuthService";
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const data = getMyProfileAndOrders(token);
+    const data = await getMyProfileAndOrders(token);
     return ok(data);
   } catch (err) {
     return handleApiError(err);
@@ -23,7 +23,7 @@ export async function PATCH(request: NextRequest) {
       currentPassword?: string;
       newPassword?: string;
     };
-    const profile = updateMyProfile(token, {
+    const profile = await updateMyProfile(token, {
       displayName: body.displayName ?? "",
       email: body.email,
       phone: body.phone,

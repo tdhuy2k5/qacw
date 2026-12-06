@@ -12,7 +12,7 @@ export default async function AdminPage() {
 
   try {
     const token = await getAdminTokenFromCookies();
-    const session = verifyAdminSession(token);
+    const session = await verifyAdminSession(token);
     authenticated = session.authenticated;
     adminName = session.adminName;
     role = session.role;
@@ -20,7 +20,7 @@ export default async function AdminPage() {
     authenticated = false;
     try {
       const token = await getAdminTokenFromCookies();
-      const anySession = verifyAnySession(token);
+      const anySession = await verifyAnySession(token);
       if (anySession.role === "CUSTOMER") {
         customerDenied = true;
       }

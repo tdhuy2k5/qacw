@@ -11,7 +11,7 @@ export async function POST(
     const body = (await request.json().catch(() => ({}))) as {
       cycleKey?: string;
     };
-    const result = runRecurringCycle(id, body.cycleKey);
+    const result = await runRecurringCycle(id, body.cycleKey);
     return ok(result);
   } catch (err) {
     return handleApiError(err);

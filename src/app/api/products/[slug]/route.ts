@@ -8,7 +8,7 @@ export async function GET(
 ) {
   try {
     const { slug } = await context.params;
-    const result = getProductBySlug(slug);
+    const result = await getProductBySlug(slug);
     return ok(result);
   } catch (err) {
     return handleApiError(err);

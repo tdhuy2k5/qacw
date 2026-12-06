@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
       phone?: string;
       shippingAddress?: string;
     };
-    const session = registerCustomer({
+    const session = await registerCustomer({
       username: body.username,
       email: body.email,
       password: body.password ?? "",

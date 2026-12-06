@@ -26,7 +26,7 @@ function generateOrderCode(): string {
   return `QACW-${y}${m}${d}-${rand}`;
 }
 
-export function createOrder(input: CreateOrderInput): OrderSummary {
+export async function createOrder(input: CreateOrderInput): Promise<OrderSummary> {
   const customerName = input.customerName?.trim() ?? "";
   const customerPhone = input.customerPhone?.trim() ?? "";
   const shippingAddress = input.shippingAddress?.trim() ?? "";
@@ -49,14 +49,7 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
     throw new ServiceError("VALIDATION_ERROR", "Đơn hàng phải có ít nhất 1 sản phẩm.", 400);
   }
 
-  return withTransaction((db) => {
-    const findProduct = db.prepare(
-      "SELECT id, name, price_vnd, stock, is_active FROM products WHERE id = ? OR slug = ?",
-    );
-    const decrementStock = db.prepare(
-      "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
-    );
-
+  return withTransaction(async (db) => {
     const now = new Date().toISOString();
     const resolvedItems: Array<{
       productId: string;
@@ -72,9 +65,17 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
         throw new ServiceError("VALIDATION_ERROR", "Số lượng sản phẩm không hợp lệ.", 400);
       }
 
-      const prod = findProduct.get(reqItem.productId, reqItem.productId) as
-        | { id: string; name: string; price_vnd: number; stock: number; is_active: number }
-        | undefined;
+      const prod = await db.get<{
+        id: string;
+        name: string;
+        price_vnd: number;
+        stock: number;
+        is_active: number;
+      }>(
+        "SELECT id, name, price_vnd, stock, is_active FROM products WHERE id = ? OR slug = ?",
+        reqItem.productId,
+        reqItem.productId,
+      );
 
       if (!prod || prod.is_active !== 1) {
         throw new ServiceError(
@@ -91,7 +92,13 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
         );
       }
 
-      const updateRes = decrementStock.run(qty, now, prod.id, qty);
+      const updateRes = await db.run(
+        "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
+        qty,
+        now,
+        prod.id,
+        qty,
+      );
       if (updateRes.changes === 0) {
         throw new ServiceError(
           "OUT_OF_STOCK",
@@ -118,7 +125,7 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
     let discountVnd = 0;
     let appliedVoucherCode: string | null = null;
     if (input.voucherCode?.trim()) {
-      const redeemed = redeemVoucherInTx(db, {
+      const redeemed = await redeemVoucherInTx(db, {
         code: input.voucherCode,
         subtotalVnd,
         userId: input.userId ?? null,
@@ -135,13 +142,12 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
     const paymentStatus: PaymentStatus = "unpaid";
     const orderStatus: OrderStatus = "new";
 
-    db.prepare(
+    await db.run(
       `INSERT INTO orders (
         id, order_code, user_id, channel, customer_name, customer_phone, shipping_address,
         items_summary, discount_vnd, voucher_code, total_vnd, payment_method, payment_status, order_status,
         note, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
       orderId,
       orderCode,
       input.userId ?? null,
@@ -161,14 +167,13 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
       now,
     );
 
-    const insertItem = db.prepare(
-      `INSERT INTO order_items (
-        id, order_id, product_id, product_name, unit_price_vnd, quantity, subtotal_vnd
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
+    const insertItemSql = `INSERT INTO order_items (
+      id, order_id, product_id, product_name, unit_price_vnd, quantity, subtotal_vnd
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)`;
 
     for (const item of resolvedItems) {
-      insertItem.run(
+      await db.run(
+        insertItemSql,
         `oi-${crypto.randomUUID().slice(0, 8)}`,
         orderId,
         item.productId,
@@ -180,7 +185,7 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
     }
 
     if (input.userId) {
-      saveAddressIfNotExistsInTx(db, {
+      await saveAddressIfNotExistsInTx(db, {
         userId: input.userId,
         recipientName: customerName,
         phone: cleanPhone,
@@ -210,7 +215,10 @@ export function createOrder(input: CreateOrderInput): OrderSummary {
   });
 }
 
-export function lookupOrderPublic(orderCode: string, phone: string): OrderPublicStatus {
+export async function lookupOrderPublic(
+  orderCode: string,
+  phone: string,
+): Promise<OrderPublicStatus> {
   const cleanCode = orderCode.trim().toUpperCase();
   const cleanPhone = normalizePhone(phone);
 
@@ -222,26 +230,22 @@ export function lookupOrderPublic(orderCode: string, phone: string): OrderPublic
     );
   }
 
-  const db = getDb();
-  const order = db
-    .prepare("SELECT * FROM orders WHERE UPPER(order_code) = ?")
-    .get(cleanCode) as
-    | {
-        id: string;
-        order_code: string;
-        channel: OrderChannel;
-        customer_name: string;
-        customer_phone: string;
-        items_summary: string;
-        discount_vnd?: number;
-        voucher_code?: string | null;
-        total_vnd: number;
-        payment_method: PaymentMethod;
-        payment_status: PaymentStatus;
-        order_status: OrderStatus;
-        created_at: string;
-      }
-    | undefined;
+  const db = await getDb();
+  const order = await db.get<{
+    id: string;
+    order_code: string;
+    channel: OrderChannel;
+    customer_name: string;
+    customer_phone: string;
+    items_summary: string;
+    discount_vnd?: number;
+    voucher_code?: string | null;
+    total_vnd: number;
+    payment_method: PaymentMethod;
+    payment_status: PaymentStatus;
+    order_status: OrderStatus;
+    created_at: string;
+  }>("SELECT * FROM orders WHERE UPPER(order_code) = ?", cleanCode);
 
   if (!order) {
     throw new ServiceError("ORDER_NOT_FOUND", `Không tìm thấy đơn hàng ${cleanCode}.`, 404);
@@ -261,16 +265,15 @@ export function lookupOrderPublic(orderCode: string, phone: string): OrderPublic
     );
   }
 
-  const items = db
-    .prepare(
-      "SELECT product_name, quantity, unit_price_vnd, subtotal_vnd FROM order_items WHERE order_id = ?",
-    )
-    .all(order.id) as unknown as Array<{
+  const items = await db.all<{
     product_name: string;
     quantity: number;
     unit_price_vnd: number;
     subtotal_vnd: number;
-  }>;
+  }>(
+    "SELECT product_name, quantity, unit_price_vnd, subtotal_vnd FROM order_items WHERE order_id = ?",
+    order.id,
+  );
 
   return {
     orderCode: order.order_code,

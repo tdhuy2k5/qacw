@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
-import { getDb, withTransaction } from "@/db/database";
+import { type AppDb, getDb, withTransaction } from "@/db/database";
 import { ServiceError } from "@/lib/errors";
 import { formatVnd } from "@/lib/format";
 import { verifyAdminSession } from "@/services/AuthService";
@@ -307,40 +306,38 @@ function mapDecisionLogRow(row: DecisionLogJoinRow): AgentDecisionLog {
   };
 }
 
-function fetchAgentOrderById(
-  db: DatabaseSync,
+async function fetchAgentOrderById(
+  db: AppDb,
   orderId: string,
-): AgentOrderSummary | null {
-  const row = db
-    .prepare(
-      `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
-       FROM agent_orders o
-       JOIN products p ON p.id = o.product_id
-       JOIN agent_shops s ON s.id = o.shop_id
-       WHERE o.id = ?`,
-    )
-    .get(orderId) as AgentOrderJoinRow | undefined;
+): Promise<AgentOrderSummary | null> {
+  const row = await db.get<AgentOrderJoinRow>(
+    `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
+     FROM agent_orders o
+     JOIN products p ON p.id = o.product_id
+     JOIN agent_shops s ON s.id = o.shop_id
+     WHERE o.id = ?`,
+    orderId,
+  );
   return row ? mapAgentOrderRow(row) : null;
 }
 
-function fetchDecisionLogById(
-  db: DatabaseSync,
+async function fetchDecisionLogById(
+  db: AppDb,
   logId: string,
-): AgentDecisionLog | null {
-  const row = db
-    .prepare(
-      `SELECT l.*, p.name AS product_name, s.name AS chosen_shop_name
-       FROM agent_decision_logs l
-       LEFT JOIN products p ON p.id = l.product_id
-       LEFT JOIN agent_shops s ON s.id = l.chosen_shop_id
-       WHERE l.id = ?`,
-    )
-    .get(logId) as DecisionLogJoinRow | undefined;
+): Promise<AgentDecisionLog | null> {
+  const row = await db.get<DecisionLogJoinRow>(
+    `SELECT l.*, p.name AS product_name, s.name AS chosen_shop_name
+     FROM agent_decision_logs l
+     LEFT JOIN products p ON p.id = l.product_id
+     LEFT JOIN agent_shops s ON s.id = l.chosen_shop_id
+     WHERE l.id = ?`,
+    logId,
+  );
   return row ? mapDecisionLogRow(row) : null;
 }
 
-function insertDecisionLogInTx(
-  db: DatabaseSync,
+async function insertDecisionLogInTx(
+  db: AppDb,
   input: {
     userId: string;
     ruleId?: string | null;
@@ -352,15 +349,14 @@ function insertDecisionLogInTx(
     reason: string;
     createdAt?: string;
   },
-): AgentDecisionLog {
+): Promise<AgentDecisionLog> {
   const id = `log-${crypto.randomUUID().slice(0, 8)}`;
   const now = input.createdAt ?? new Date().toISOString();
-  db.prepare(
+  await db.run(
     `INSERT INTO agent_decision_logs (
       id, user_id, rule_id, order_id, product_id, chosen_shop_id, chosen_offer_id,
       action, reason, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
     id,
     input.userId,
     input.ruleId ?? null,
@@ -372,48 +368,54 @@ function insertDecisionLogInTx(
     input.reason,
     now,
   );
-  const created = fetchDecisionLogById(db, id);
+  const created = await fetchDecisionLogById(db, id);
   if (!created) {
     throw new ServiceError("INTERNAL_ERROR", "Không thể lưu nhật ký quyết định.", 500);
   }
   return created;
 }
 
-function generateUniqueOrderCode(db: DatabaseSync): string {
+async function generateUniqueOrderCode(db: AppDb): Promise<string> {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
-  const checkMain = db.prepare("SELECT 1 FROM orders WHERE order_code = ?");
-  const checkAgent = db.prepare("SELECT 1 FROM agent_orders WHERE order_code = ?");
 
   for (let i = 0; i < 12; i += 1) {
     const rand = Math.floor(1000 + Math.random() * 9000);
     const code = `QACW-${y}${m}${d}-${rand}`;
-    if (!checkMain.get(code) && !checkAgent.get(code)) {
+    const inMain = await db.get("SELECT 1 FROM orders WHERE order_code = ?", code);
+    const inAgent = await db.get("SELECT 1 FROM agent_orders WHERE order_code = ?", code);
+    if (!inMain && !inAgent) {
       return code;
     }
   }
   return `QACW-${y}${m}${d}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 }
 
-function ensureWalletInTx(db: DatabaseSync, uid: string): AgentWalletSummary {
-  let wallet = db
-    .prepare("SELECT user_id, balance_vnd, updated_at FROM agent_wallets WHERE user_id = ?")
-    .get(uid) as WalletRow | undefined;
+async function ensureWalletInTx(
+  db: AppDb,
+  uid: string,
+): Promise<AgentWalletSummary> {
+  let wallet = await db.get<WalletRow>(
+    "SELECT user_id, balance_vnd, updated_at FROM agent_wallets WHERE user_id = ?",
+    uid,
+  );
 
   if (!wallet) {
     const now = new Date().toISOString();
-    db.prepare(
+    await db.run(
       `INSERT INTO agent_wallets (user_id, balance_vnd, updated_at)
        VALUES (?, ?, ?)`,
-    ).run(uid, INITIAL_WALLET_BALANCE_VND, now);
+      uid,
+      INITIAL_WALLET_BALANCE_VND,
+      now,
+    );
 
-    db.prepare(
+    await db.run(
       `INSERT INTO agent_credit_transactions (
         id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
       ) VALUES (?, ?, ?, 'TOPUP', ?, NULL, ?, ?)`,
-    ).run(
       `txn-${crypto.randomUUID().slice(0, 8)}`,
       uid,
       INITIAL_WALLET_BALANCE_VND,
@@ -429,14 +431,13 @@ function ensureWalletInTx(db: DatabaseSync, uid: string): AgentWalletSummary {
     };
   }
 
-  const txRows = db
-    .prepare(
-      `SELECT id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
-       FROM agent_credit_transactions
-       WHERE user_id = ?
-       ORDER BY created_at DESC, rowid DESC`,
-    )
-    .all(uid) as unknown as CreditTxRow[];
+  const txRows = await db.all<CreditTxRow>(
+    `SELECT id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
+     FROM agent_credit_transactions
+     WHERE user_id = ?
+     ORDER BY created_at DESC, rowid DESC`,
+    uid,
+  );
 
   return {
     userId: wallet.user_id,
@@ -446,23 +447,23 @@ function ensureWalletInTx(db: DatabaseSync, uid: string): AgentWalletSummary {
   };
 }
 
-function resolveActiveProductInTx(
-  db: DatabaseSync,
+async function resolveActiveProductInTx(
+  db: AppDb,
   productIdOrSlug: string,
-): ProductRow {
+): Promise<ProductRow> {
   const key = productIdOrSlug?.trim();
   if (!key) {
     throw new ServiceError("VALIDATION_ERROR", "Vui lòng cung cấp mã hoặc slug sản phẩm.", 400);
   }
-  const product = db
-    .prepare(
-      `SELECT id, slug, name, latin_name, category, price_vnd, original_price_vnd,
-              weight_label, short_desc, primary_image, has_video, video_title,
-              video_url, stock, is_active
-       FROM products
-       WHERE (id = ? OR slug = ?) AND is_active = 1`,
-    )
-    .get(key, key) as ProductRow | undefined;
+  const product = await db.get<ProductRow>(
+    `SELECT id, slug, name, latin_name, category, price_vnd, original_price_vnd,
+            weight_label, short_desc, primary_image, has_video, video_title,
+            video_url, stock, is_active
+     FROM products
+     WHERE (id = ? OR slug = ?) AND is_active = 1`,
+    key,
+    key,
+  );
 
   if (!product) {
     throw new ServiceError(
@@ -474,22 +475,25 @@ function resolveActiveProductInTx(
   return product;
 }
 
-function ensureProductMarketDataInTx(db: DatabaseSync, product: ProductRow): void {
-  const existing = db
-    .prepare("SELECT COUNT(*) as cnt FROM agent_offers WHERE product_id = ?")
-    .get(product.id) as { cnt: number };
+async function ensureProductMarketDataInTx(
+  db: AppDb,
+  product: ProductRow,
+): Promise<void> {
+  const existing = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM agent_offers WHERE product_id = ?",
+    product.id,
+  );
 
-  if (existing.cnt > 0) {
+  if ((existing?.cnt ?? 0) > 0) {
     return;
   }
 
-  const insertShop = db.prepare(
-    `INSERT OR IGNORE INTO agent_shops (
-      id, name, rating, on_time_rate, trust_score, verified, base_shipping_fee_vnd, location
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
+  const insertShopSql = `INSERT OR IGNORE INTO agent_shops (
+    id, name, rating, on_time_rate, trust_score, verified, base_shipping_fee_vnd, location
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
   for (const s of SEEDED_SHOPS) {
-    insertShop.run(
+    await db.run(
+      insertShopSql,
       s.id,
       s.name,
       s.rating,
@@ -536,18 +540,18 @@ function ensureProductMarketDataInTx(db: DatabaseSync, product: ProductRow): voi
     },
   ];
 
-  const insertOffer = db.prepare(
-    `INSERT OR IGNORE INTO agent_offers (
-      id, product_id, shop_id, price_vnd, shipping_fee_vnd, stock, delivery_days, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
+  const insertOfferSql = `INSERT OR IGNORE INTO agent_offers (
+    id, product_id, shop_id, price_vnd, shipping_fee_vnd, stock, delivery_days, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
 
-  offerTemplates.forEach((tpl, idx) => {
+  for (let idx = 0; idx < offerTemplates.length; idx += 1) {
+    const tpl = offerTemplates[idx]!;
     const priceVnd = Math.max(
       1000,
       Math.round((basePrice * tpl.priceMult) / 1000) * 1000,
     );
-    insertOffer.run(
+    await db.run(
+      insertOfferSql,
       `off-${product.id}-${idx + 1}`,
       product.id,
       tpl.shop.id,
@@ -557,7 +561,7 @@ function ensureProductMarketDataInTx(db: DatabaseSync, product: ProductRow): voi
       tpl.days,
       now,
     );
-  });
+  }
 
   const authors = [
     "Bạn Nguyễn Minh Anh",
@@ -572,29 +576,29 @@ function ensureProductMarketDataInTx(db: DatabaseSync, product: ProductRow): voi
     `Rất hài lòng với ${SEEDED_SHOPS[3].name}, sản phẩm đúng mô tả và tư vấn chu đáo.`,
   ];
 
-  const insertReview = db.prepare(
-    `INSERT OR IGNORE INTO agent_reviews (
-      id, product_id, shop_id, author, rating, comment, verified_purchase, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
-  );
+  const insertReviewSql = `INSERT OR IGNORE INTO agent_reviews (
+    id, product_id, shop_id, author, rating, comment, verified_purchase, created_at
+  ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)`;
 
-  comments.forEach((comment, idx) => {
-    const shop = offerTemplates[idx].shop;
+  for (let idx = 0; idx < comments.length; idx += 1) {
+    const comment = comments[idx]!;
+    const shop = offerTemplates[idx]!.shop;
     const rating = idx === 2 ? 4 : 5;
-    insertReview.run(
+    await db.run(
+      insertReviewSql,
       `rev-${product.id}-${idx + 1}`,
       product.id,
       shop.id,
-      authors[idx],
+      authors[idx]!,
       rating,
       comment,
       now,
     );
-  });
+  }
 }
 
-function mirrorPaidOrderToMainOrdersInTx(
-  db: DatabaseSync,
+async function mirrorPaidOrderToMainOrdersInTx(
+  db: AppDb,
   params: {
     userId: string;
     orderCode: string;
@@ -610,12 +614,13 @@ function mirrorPaidOrderToMainOrdersInTx(
     decisionReason: string;
     createdAt: string;
   },
-): string | null {
-  const userRow = db
-    .prepare("SELECT id, display_name, phone, shipping_address FROM users WHERE id = ?")
-    .get(params.userId) as
-    | { id: string; display_name: string; phone: string; shipping_address: string }
-    | undefined;
+): Promise<string | null> {
+  const userRow = await db.get<{
+    id: string;
+    display_name: string;
+    phone: string;
+    shipping_address: string;
+  }>("SELECT id, display_name, phone, shipping_address FROM users WHERE id = ?", params.userId);
 
   const mirrorUserId = userRow ? userRow.id : null;
   const customerName = userRow?.display_name?.trim() || "Khách hàng Agent AI";
@@ -634,13 +639,12 @@ function mirrorPaidOrderToMainOrdersInTx(
     params.decisionReason ? ` — ${params.decisionReason}` : ""
   }`;
 
-  db.prepare(
+  await db.run(
     `INSERT INTO orders (
       id, order_code, user_id, channel, customer_name, customer_phone, shipping_address,
       items_summary, discount_vnd, voucher_code, total_vnd, payment_method, payment_status, order_status,
       note, created_at, updated_at
     ) VALUES (?, ?, ?, 'AI MCP', ?, ?, ?, ?, ?, ?, ?, 'BANK_TRANSFER', 'paid', 'confirmed', ?, ?, ?)`,
-  ).run(
     orderId,
     params.orderCode,
     mirrorUserId,
@@ -656,11 +660,10 @@ function mirrorPaidOrderToMainOrdersInTx(
     params.createdAt,
   );
 
-  db.prepare(
+  await db.run(
     `INSERT INTO order_items (
       id, order_id, product_id, product_name, unit_price_vnd, quantity, subtotal_vnd
     ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
     `oi-${crypto.randomUUID().slice(0, 8)}`,
     orderId,
     params.productId,
@@ -673,17 +676,17 @@ function mirrorPaidOrderToMainOrdersInTx(
   return params.orderCode;
 }
 
-function compareProductOffersInTx(
-  db: DatabaseSync,
+async function compareProductOffersInTx(
+  db: AppDb,
   productIdOrSlug: string,
   options?: {
     preference?: AgentPreference;
     minRating?: number;
     maxTotalVnd?: number | null;
   },
-): AgentCompareOffersResult {
-  const productRow = resolveActiveProductInTx(db, productIdOrSlug);
-  ensureProductMarketDataInTx(db, productRow);
+): Promise<AgentCompareOffersResult> {
+  const productRow = await resolveActiveProductInTx(db, productIdOrSlug);
+  await ensureProductMarketDataInTx(db, productRow);
 
   const preference = normalizePreference(options?.preference);
   const minRating =
@@ -695,30 +698,28 @@ function compareProductOffersInTx(
       ? Number(options.maxTotalVnd)
       : null;
 
-  const offerRows = db
-    .prepare(
-      `SELECT
-        o.id AS offer_id, o.product_id, o.shop_id, o.price_vnd, o.shipping_fee_vnd,
-        o.stock, o.delivery_days,
-        s.name AS shop_name, s.location AS shop_location, s.verified,
-        s.rating AS shop_rating, s.on_time_rate, s.trust_score
-       FROM agent_offers o
-       JOIN agent_shops s ON s.id = o.shop_id
-       WHERE o.product_id = ?`,
-    )
-    .all(productRow.id) as unknown as OfferJoinRow[];
+  const offerRows = await db.all<OfferJoinRow>(
+    `SELECT
+      o.id AS offer_id, o.product_id, o.shop_id, o.price_vnd, o.shipping_fee_vnd,
+      o.stock, o.delivery_days,
+      s.name AS shop_name, s.location AS shop_location, s.verified,
+      s.rating AS shop_rating, s.on_time_rate, s.trust_score
+     FROM agent_offers o
+     JOIN agent_shops s ON s.id = o.shop_id
+     WHERE o.product_id = ?`,
+    productRow.id,
+  );
 
-  const reviewRows = db
-    .prepare(
-      `SELECT
-        r.id, r.product_id, r.shop_id, s.name AS shop_name,
-        r.author, r.rating, r.comment, r.verified_purchase, r.created_at
-       FROM agent_reviews r
-       JOIN agent_shops s ON s.id = r.shop_id
-       WHERE r.product_id = ?
-       ORDER BY r.created_at DESC, r.rowid DESC`,
-    )
-    .all(productRow.id) as unknown as ReviewJoinRow[];
+  const reviewRows = await db.all<ReviewJoinRow>(
+    `SELECT
+      r.id, r.product_id, r.shop_id, s.name AS shop_name,
+      r.author, r.rating, r.comment, r.verified_purchase, r.created_at
+     FROM agent_reviews r
+     JOIN agent_shops s ON s.id = r.shop_id
+     WHERE r.product_id = ?
+     ORDER BY r.created_at DESC, r.rowid DESC`,
+    productRow.id,
+  );
 
   const weights = PREFERENCE_WEIGHTS[preference];
 
@@ -858,8 +859,8 @@ function compareProductOffersInTx(
   };
 }
 
-function placeCreditOrderInTx(
-  db: DatabaseSync,
+async function placeCreditOrderInTx(
+  db: AppDb,
   input: {
     userId?: string;
     offerId: string;
@@ -870,12 +871,12 @@ function placeCreditOrderInTx(
     decisionReason?: string;
     voucherCode?: string;
   },
-): {
+): Promise<{
   order: AgentOrderSummary;
   idempotentReplay: boolean;
   walletBalanceVnd: number;
   mirroredOrderCode: string | null;
-} {
+}> {
   const uid = resolveAgentUserId(input.userId);
   const qty = input.quantity ?? 1;
   if (!Number.isFinite(Number(qty)) || !Number.isInteger(Number(qty)) || qty <= 0) {
@@ -885,18 +886,17 @@ function placeCreditOrderInTx(
   const cleanKey = input.idempotencyKey?.trim() || null;
 
   if (cleanKey) {
-    const existingRow = db
-      .prepare(
-        `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
-         FROM agent_orders o
-         JOIN products p ON p.id = o.product_id
-         JOIN agent_shops s ON s.id = o.shop_id
-         WHERE o.idempotency_key = ?`,
-      )
-      .get(cleanKey) as AgentOrderJoinRow | undefined;
+    const existingRow = await db.get<AgentOrderJoinRow>(
+      `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
+       FROM agent_orders o
+       JOIN products p ON p.id = o.product_id
+       JOIN agent_shops s ON s.id = o.shop_id
+       WHERE o.idempotency_key = ?`,
+      cleanKey,
+    );
 
     if (existingRow) {
-      const wallet = ensureWalletInTx(db, existingRow.user_id);
+      const wallet = await ensureWalletInTx(db, existingRow.user_id);
       return {
         order: mapAgentOrderRow(existingRow),
         idempotentReplay: true,
@@ -907,38 +907,35 @@ function placeCreditOrderInTx(
     }
   }
 
-  const wallet = ensureWalletInTx(db, uid);
+  const wallet = await ensureWalletInTx(db, uid);
 
   const offerId = input.offerId?.trim();
   if (!offerId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu mã báo giá (offerId).", 400);
   }
 
-  const offerRow = db
-    .prepare(
-      `SELECT
-        o.id AS offer_id, o.product_id, o.shop_id, o.price_vnd, o.shipping_fee_vnd, o.stock,
-        p.name AS product_name, p.stock AS product_stock, p.is_active AS product_active,
-        s.name AS shop_name
-       FROM agent_offers o
-       JOIN products p ON p.id = o.product_id
-       JOIN agent_shops s ON s.id = o.shop_id
-       WHERE o.id = ?`,
-    )
-    .get(offerId) as
-    | {
-        offer_id: string;
-        product_id: string;
-        shop_id: string;
-        price_vnd: number;
-        shipping_fee_vnd: number;
-        stock: number;
-        product_name: string;
-        product_stock: number;
-        product_active: number;
-        shop_name: string;
-      }
-    | undefined;
+  const offerRow = await db.get<{
+    offer_id: string;
+    product_id: string;
+    shop_id: string;
+    price_vnd: number;
+    shipping_fee_vnd: number;
+    stock: number;
+    product_name: string;
+    product_stock: number;
+    product_active: number;
+    shop_name: string;
+  }>(
+    `SELECT
+      o.id AS offer_id, o.product_id, o.shop_id, o.price_vnd, o.shipping_fee_vnd, o.stock,
+      p.name AS product_name, p.stock AS product_stock, p.is_active AS product_active,
+      s.name AS shop_name
+     FROM agent_offers o
+     JOIN products p ON p.id = o.product_id
+     JOIN agent_shops s ON s.id = o.shop_id
+     WHERE o.id = ?`,
+    offerId,
+  );
 
   if (!offerRow || offerRow.product_active !== 1) {
     throw new ServiceError(
@@ -960,12 +957,12 @@ function placeCreditOrderInTx(
   const shippingFeeVnd = offerRow.shipping_fee_vnd;
   const productSubtotalVnd = unitPriceVnd * cleanQty;
   const orderId = `ago-${crypto.randomUUID().slice(0, 8)}`;
-  const orderCode = generateUniqueOrderCode(db);
+  const orderCode = await generateUniqueOrderCode(db);
 
   let discountVnd = 0;
   let appliedVoucherCode: string | null = null;
   if (input.voucherCode?.trim()) {
-    const redeemed = redeemVoucherInTx(db, {
+    const redeemed = await redeemVoucherInTx(db, {
       code: input.voucherCode,
       subtotalVnd: productSubtotalVnd,
       userId: uid,
@@ -988,23 +985,32 @@ function placeCreditOrderInTx(
   const now = new Date().toISOString();
   const newBalance = wallet.balanceVnd - totalVnd;
 
-  db.prepare(
+  await db.run(
     "UPDATE agent_wallets SET balance_vnd = ?, updated_at = ? WHERE user_id = ?",
-  ).run(newBalance, now, uid);
+    newBalance,
+    now,
+    uid,
+  );
 
-  const offerUpdate = db
-    .prepare(
-      "UPDATE agent_offers SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
-    )
-    .run(cleanQty, now, offerRow.offer_id, cleanQty);
+  const offerUpdate = await db.run(
+    "UPDATE agent_offers SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
+    cleanQty,
+    now,
+    offerRow.offer_id,
+    cleanQty,
+  );
   if (offerUpdate.changes === 0) {
     throw new ServiceError("OUT_OF_STOCK", "Tồn kho báo giá vừa hết.", 409);
   }
 
   if (offerRow.product_stock >= cleanQty) {
-    db.prepare(
+    await db.run(
       "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
-    ).run(cleanQty, now, offerRow.product_id, cleanQty);
+      cleanQty,
+      now,
+      offerRow.product_id,
+      cleanQty,
+    );
   }
 
   const source = input.source ?? "MANUAL_CREDIT";
@@ -1015,13 +1021,12 @@ function placeCreditOrderInTx(
     ? `${baseDecisionReason} · Voucher ${appliedVoucherCode} (-${formatVnd(discountVnd)})`
     : baseDecisionReason;
 
-  db.prepare(
+  await db.run(
     `INSERT INTO agent_orders (
       id, order_code, user_id, product_id, offer_id, shop_id, quantity,
       unit_price_vnd, shipping_fee_vnd, discount_vnd, voucher_code, total_vnd, status, source, rule_id,
       idempotency_key, decision_reason, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?)`,
-  ).run(
     orderId,
     orderCode,
     uid,
@@ -1041,11 +1046,10 @@ function placeCreditOrderInTx(
     now,
   );
 
-  db.prepare(
+  await db.run(
     `INSERT INTO agent_credit_transactions (
       id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
     ) VALUES (?, ?, ?, 'DEBIT', ?, ?, ?, ?)`,
-  ).run(
     `txn-${crypto.randomUUID().slice(0, 8)}`,
     uid,
     -totalVnd,
@@ -1055,7 +1059,7 @@ function placeCreditOrderInTx(
     now,
   );
 
-  insertDecisionLogInTx(db, {
+  await insertDecisionLogInTx(db, {
     userId: uid,
     ruleId: input.ruleId ?? null,
     orderId,
@@ -1067,7 +1071,7 @@ function placeCreditOrderInTx(
     createdAt: now,
   });
 
-  const mirroredOrderCode = mirrorPaidOrderToMainOrdersInTx(db, {
+  const mirroredOrderCode = await mirrorPaidOrderToMainOrdersInTx(db, {
     userId: uid,
     orderCode,
     productId: offerRow.product_id,
@@ -1083,7 +1087,7 @@ function placeCreditOrderInTx(
     createdAt: now,
   });
 
-  const createdOrder = fetchAgentOrderById(db, orderId);
+  const createdOrder = await fetchAgentOrderById(db, orderId);
   if (!createdOrder) {
     throw new ServiceError("INTERNAL_ERROR", "Không thể tạo đơn hàng Agent.", 500);
   }
@@ -1096,14 +1100,14 @@ function placeCreditOrderInTx(
   };
 }
 
-function mapRecurringRuleRow(
-  db: DatabaseSync,
+async function mapRecurringRuleRow(
+  db: AppDb,
   row: RecurringRuleRow,
-): AgentRecurringRule {
+): Promise<AgentRecurringRule> {
   const preference = normalizePreference(row.preference);
   let currentBestOffer: AgentOfferComparisonItem | null = null;
   try {
-    const cmp = compareProductOffersInTx(db, row.product_id, {
+    const cmp = await compareProductOffersInTx(db, row.product_id, {
       preference,
       minRating: row.min_rating,
       maxTotalVnd: row.max_total_vnd,
@@ -1138,20 +1142,19 @@ function mapRecurringRuleRow(
   };
 }
 
-function fetchRecurringRuleById(
-  db: DatabaseSync,
+async function fetchRecurringRuleById(
+  db: AppDb,
   ruleId: string,
-): AgentRecurringRule | null {
-  const row = db
-    .prepare(
-      `SELECT r.*, p.name AS product_name, p.slug AS product_slug, p.primary_image,
-              s.name AS last_shop_name
-       FROM agent_recurring_rules r
-       JOIN products p ON p.id = r.product_id
-       LEFT JOIN agent_shops s ON s.id = r.last_shop_id
-       WHERE r.id = ?`,
-    )
-    .get(ruleId) as RecurringRuleRow | undefined;
+): Promise<AgentRecurringRule | null> {
+  const row = await db.get<RecurringRuleRow>(
+    `SELECT r.*, p.name AS product_name, p.slug AS product_slug, p.primary_image,
+            s.name AS last_shop_name
+     FROM agent_recurring_rules r
+     JOIN products p ON p.id = r.product_id
+     LEFT JOIN agent_shops s ON s.id = r.last_shop_id
+     WHERE r.id = ?`,
+    ruleId,
+  );
 
   return row ? mapRecurringRuleRow(db, row) : null;
 }
@@ -1166,7 +1169,7 @@ export function resolveAgentUserId(userId?: string | null): string {
 /**
  * Đảm bảo ví Credit tồn tại cho userId (tự khởi tạo 10.000.000 ₫ nếu chưa có).
  */
-export function ensureWallet(userId?: string): AgentWalletSummary {
+export async function ensureWallet(userId?: string): Promise<AgentWalletSummary> {
   const uid = resolveAgentUserId(userId);
   return withTransaction((db) => ensureWalletInTx(db, uid));
 }
@@ -1174,7 +1177,7 @@ export function ensureWallet(userId?: string): AgentWalletSummary {
 /**
  * Lấy thông tin ví Credit và lịch sử giao dịch của userId.
  */
-export function getWallet(userId?: string): AgentWalletSummary {
+export async function getWallet(userId?: string): Promise<AgentWalletSummary> {
   return ensureWallet(userId);
 }
 
@@ -1192,23 +1195,23 @@ export interface AdminCreditAccountItem {
 /**
  * Liệt kê tất cả ví Credit (bao gồm ví Khách vãng lai mặc định & từng user) cho trang Admin.
  */
-export function listAdminCreditAccounts(adminToken: string): AdminCreditAccountItem[] {
-  verifyAdminSession(adminToken, true);
-  return withTransaction((db) => {
-    ensureWalletInTx(db, DEFAULT_GUEST_AGENT_ID);
+export async function listAdminCreditAccounts(
+  adminToken: string,
+): Promise<AdminCreditAccountItem[]> {
+  await verifyAdminSession(adminToken, true);
+  return withTransaction(async (db) => {
+    await ensureWalletInTx(db, DEFAULT_GUEST_AGENT_ID);
 
-    const userRows = db
-      .prepare(
-        `SELECT id, username, display_name, role
-         FROM users
-         ORDER BY CASE role WHEN 'CUSTOMER' THEN 0 WHEN 'STAFF' THEN 1 ELSE 2 END, created_at ASC`,
-      )
-      .all() as Array<{
+    const userRows = await db.all<{
       id: string;
       username: string;
       display_name: string;
       role: string;
-    }>;
+    }>(
+      `SELECT id, username, display_name, role
+       FROM users
+       ORDER BY CASE role WHEN 'CUSTOMER' THEN 0 WHEN 'STAFF' THEN 1 ELSE 2 END, created_at ASC`,
+    );
 
     const accounts: Array<{
       userId: string;
@@ -1230,23 +1233,21 @@ export function listAdminCreditAccounts(adminToken: string): AdminCreditAccountI
       })),
     ];
 
-    const walletStmt = db.prepare(
-      "SELECT balance_vnd, updated_at FROM agent_wallets WHERE user_id = ?",
-    );
-    const txStmt = db.prepare(
-      `SELECT id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
-       FROM agent_credit_transactions
-       WHERE user_id = ?
-       ORDER BY created_at DESC, rowid DESC
-       LIMIT 10`,
-    );
-
-    return accounts.map((acc) => {
-      const walletRow = walletStmt.get(acc.userId) as
-        | { balance_vnd: number; updated_at: string }
-        | undefined;
-      const txRows = txStmt.all(acc.userId) as unknown as CreditTxRow[];
-      return {
+    const out: AdminCreditAccountItem[] = [];
+    for (const acc of accounts) {
+      const walletRow = await db.get<{ balance_vnd: number; updated_at: string }>(
+        "SELECT balance_vnd, updated_at FROM agent_wallets WHERE user_id = ?",
+        acc.userId,
+      );
+      const txRows = await db.all<CreditTxRow>(
+        `SELECT id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
+         FROM agent_credit_transactions
+         WHERE user_id = ?
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT 10`,
+        acc.userId,
+      );
+      out.push({
         userId: acc.userId,
         username: acc.username,
         displayName: acc.displayName,
@@ -1255,19 +1256,20 @@ export function listAdminCreditAccounts(adminToken: string): AdminCreditAccountI
         hasWallet: Boolean(walletRow),
         updatedAt: walletRow?.updated_at ?? null,
         recentTransactions: txRows.map(mapCreditTx),
-      };
-    });
+      });
+    }
+    return out;
   });
 }
 
 /**
  * Admin cấp thêm Credit vào ví Agent cho một user cụ thể.
  */
-export function adminGrantCreditToUser(
+export async function adminGrantCreditToUser(
   adminToken: string,
   input: { userId?: string; amountVnd: number; note?: string },
-): AgentWalletSummary {
-  verifyAdminSession(adminToken, true);
+): Promise<AgentWalletSummary> {
+  await verifyAdminSession(adminToken, true);
   const uid = resolveAgentUserId(input.userId);
   const cleanNote =
     input.note?.trim() || `Quản trị viên cấp ${formatVnd(Number(input.amountVnd) || 0)} vào Ví Credit`;
@@ -1277,11 +1279,11 @@ export function adminGrantCreditToUser(
 /**
  * Nạp thêm Credit vào ví Agent (yêu cầu số nguyên dương).
  */
-export function topUpWallet(
+export async function topUpWallet(
   userId: string | undefined,
   amountVnd: number,
   note?: string,
-): AgentWalletSummary {
+): Promise<AgentWalletSummary> {
   const amount = Number(amountVnd);
   if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0) {
     throw new ServiceError(
@@ -1292,20 +1294,22 @@ export function topUpWallet(
   }
 
   const uid = resolveAgentUserId(userId);
-  return withTransaction((db) => {
-    const current = ensureWalletInTx(db, uid);
+  return withTransaction(async (db) => {
+    const current = await ensureWalletInTx(db, uid);
     const now = new Date().toISOString();
     const newBalance = current.balanceVnd + amount;
 
-    db.prepare(
+    await db.run(
       "UPDATE agent_wallets SET balance_vnd = ?, updated_at = ? WHERE user_id = ?",
-    ).run(newBalance, now, uid);
+      newBalance,
+      now,
+      uid,
+    );
 
-    db.prepare(
+    await db.run(
       `INSERT INTO agent_credit_transactions (
         id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
       ) VALUES (?, ?, ?, 'TOPUP', ?, NULL, ?, ?)`,
-    ).run(
       `txn-${crypto.randomUUID().slice(0, 8)}`,
       uid,
       amount,
@@ -1321,33 +1325,34 @@ export function topUpWallet(
 /**
  * Đảm bảo sản phẩm có báo giá đa nhà cung cấp và đánh giá mẫu trong Agent Commerce.
  */
-export function ensureProductMarketData(productId: string): void {
-  const db = getDb();
-  const product = resolveActiveProductInTx(db, productId);
-  const countRow = db
-    .prepare("SELECT COUNT(*) as cnt FROM agent_offers WHERE product_id = ?")
-    .get(product.id) as { cnt: number };
-  if (countRow.cnt > 0) {
+export async function ensureProductMarketData(productId: string): Promise<void> {
+  const db = await getDb();
+  const product = await resolveActiveProductInTx(db, productId);
+  const countRow = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM agent_offers WHERE product_id = ?",
+    product.id,
+  );
+  if ((countRow?.cnt ?? 0) > 0) {
     return;
   }
 
-  withTransaction((txDb) => {
-    const freshProduct = resolveActiveProductInTx(txDb, product.id);
-    ensureProductMarketDataInTx(txDb, freshProduct);
+  await withTransaction(async (txDb) => {
+    const freshProduct = await resolveActiveProductInTx(txDb, product.id);
+    await ensureProductMarketDataInTx(txDb, freshProduct);
   });
 }
 
 /**
  * So sánh và xếp hạng báo giá đa nhà cung cấp cho một sản phẩm theo tiêu chí ưu tiên.
  */
-export function compareProductOffers(
+export async function compareProductOffers(
   productIdOrSlug: string,
   options?: {
     preference?: AgentPreference;
     minRating?: number;
     maxTotalVnd?: number | null;
   },
-): AgentCompareOffersResult {
+): Promise<AgentCompareOffersResult> {
   return withTransaction((db) =>
     compareProductOffersInTx(db, productIdOrSlug, options),
   );
@@ -1356,7 +1361,7 @@ export function compareProductOffers(
 /**
  * Đặt hàng thanh toán ngay bằng ví Credit (hỗ trợ idempotencyKey và đồng bộ vào bảng orders).
  */
-export function placeCreditOrder(input: {
+export async function placeCreditOrder(input: {
   userId?: string;
   offerId: string;
   quantity?: number;
@@ -1365,19 +1370,19 @@ export function placeCreditOrder(input: {
   ruleId?: string | null;
   decisionReason?: string;
   voucherCode?: string;
-}): {
+}): Promise<{
   order: AgentOrderSummary;
   idempotentReplay: boolean;
   walletBalanceVnd: number;
   mirroredOrderCode: string | null;
-} {
+}> {
   return withTransaction((db) => placeCreditOrderInTx(db, input));
 }
 
 /**
  * Tạo lịch mua định kỳ tự động (Autonomous Replenishment Rule).
  */
-export function createRecurringRule(input: {
+export async function createRecurringRule(input: {
   userId?: string;
   productId: string;
   quantity?: number;
@@ -1385,7 +1390,7 @@ export function createRecurringRule(input: {
   maxTotalVnd: number;
   minRating?: number;
   preference?: AgentPreference;
-}): AgentRecurringRule {
+}): Promise<AgentRecurringRule> {
   const uid = resolveAgentUserId(input.userId);
   const quantity = input.quantity ?? 1;
   const intervalDays = input.intervalDays ?? 30;
@@ -1413,21 +1418,20 @@ export function createRecurringRule(input: {
     throw new ServiceError("VALIDATION_ERROR", "Mức đánh giá tối thiểu phải từ 0 đến 5.", 400);
   }
 
-  return withTransaction((db) => {
-    const product = resolveActiveProductInTx(db, input.productId);
-    ensureProductMarketDataInTx(db, product);
-    ensureWalletInTx(db, uid);
+  return withTransaction(async (db) => {
+    const product = await resolveActiveProductInTx(db, input.productId);
+    await ensureProductMarketDataInTx(db, product);
+    await ensureWalletInTx(db, uid);
 
     const ruleId = `rule-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
 
-    db.prepare(
+    await db.run(
       `INSERT INTO agent_recurring_rules (
         id, user_id, product_id, quantity, interval_days, max_total_vnd, min_rating,
         preference, status, last_shop_id, last_total_vnd, last_run_at, next_run_at,
         cycle_count, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NULL, NULL, NULL, ?, 0, ?)`,
-    ).run(
       ruleId,
       uid,
       product.id,
@@ -1440,7 +1444,7 @@ export function createRecurringRule(input: {
       now,
     );
 
-    insertDecisionLogInTx(db, {
+    await insertDecisionLogInTx(db, {
       userId: uid,
       ruleId,
       productId: product.id,
@@ -1449,7 +1453,7 @@ export function createRecurringRule(input: {
       createdAt: now,
     });
 
-    const created = fetchRecurringRuleById(db, ruleId);
+    const created = await fetchRecurringRuleById(db, ruleId);
     if (!created) {
       throw new ServiceError("INTERNAL_ERROR", "Không thể tạo lịch định kỳ.", 500);
     }
@@ -1460,10 +1464,10 @@ export function createRecurringRule(input: {
 /**
  * Tạm dừng, kích hoạt lại hoặc hủy lịch mua định kỳ.
  */
-export function manageRecurringRule(
+export async function manageRecurringRule(
   ruleId: string,
   action: "pause" | "resume" | "cancel",
-): AgentRecurringRule {
+): Promise<AgentRecurringRule> {
   const cleanId = ruleId?.trim();
   if (!cleanId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu mã lịch mua định kỳ (ruleId).", 400);
@@ -1481,18 +1485,14 @@ export function manageRecurringRule(
         ? "RULE_RESUMED"
         : "RULE_CANCELLED";
 
-  return withTransaction((db) => {
-    const existing = db
-      .prepare("SELECT * FROM agent_recurring_rules WHERE id = ?")
-      .get(cleanId) as
-      | {
-          id: string;
-          user_id: string;
-          product_id: string;
-          status: string;
-          next_run_at: string | null;
-        }
-      | undefined;
+  return withTransaction(async (db) => {
+    const existing = await db.get<{
+      id: string;
+      user_id: string;
+      product_id: string;
+      status: string;
+      next_run_at: string | null;
+    }>("SELECT * FROM agent_recurring_rules WHERE id = ?", cleanId);
 
     if (!existing) {
       throw new ServiceError("RULE_NOT_FOUND", "Không tìm thấy lịch mua định kỳ.", 404);
@@ -1502,11 +1502,14 @@ export function manageRecurringRule(
     const nextRunAt =
       action === "resume" ? existing.next_run_at || now : existing.next_run_at;
 
-    db.prepare(
+    await db.run(
       "UPDATE agent_recurring_rules SET status = ?, next_run_at = ? WHERE id = ?",
-    ).run(nextStatus, nextRunAt, cleanId);
+      nextStatus,
+      nextRunAt,
+      cleanId,
+    );
 
-    insertDecisionLogInTx(db, {
+    await insertDecisionLogInTx(db, {
       userId: existing.user_id,
       ruleId: existing.id,
       productId: existing.product_id,
@@ -1520,7 +1523,7 @@ export function manageRecurringRule(
       createdAt: now,
     });
 
-    const updated = fetchRecurringRuleById(db, cleanId);
+    const updated = await fetchRecurringRuleById(db, cleanId);
     if (!updated) {
       throw new ServiceError("RULE_NOT_FOUND", "Không tìm thấy lịch mua định kỳ.", 404);
     }
@@ -1531,22 +1534,27 @@ export function manageRecurringRule(
 /**
  * Liệt kê tất cả lịch mua định kỳ của userId kèm báo giá tốt nhất hiện tại.
  */
-export function listRecurringRules(userId?: string): AgentRecurringRule[] {
+export async function listRecurringRules(
+  userId?: string,
+): Promise<AgentRecurringRule[]> {
   const uid = resolveAgentUserId(userId);
-  return withTransaction((db) => {
-    const rows = db
-      .prepare(
-        `SELECT r.*, p.name AS product_name, p.slug AS product_slug, p.primary_image,
-                s.name AS last_shop_name
-         FROM agent_recurring_rules r
-         JOIN products p ON p.id = r.product_id
-         LEFT JOIN agent_shops s ON s.id = r.last_shop_id
-         WHERE r.user_id = ?
-         ORDER BY r.created_at DESC, r.rowid DESC`,
-      )
-      .all(uid) as unknown as RecurringRuleRow[];
+  return withTransaction(async (db) => {
+    const rows = await db.all<RecurringRuleRow>(
+      `SELECT r.*, p.name AS product_name, p.slug AS product_slug, p.primary_image,
+              s.name AS last_shop_name
+       FROM agent_recurring_rules r
+       JOIN products p ON p.id = r.product_id
+       LEFT JOIN agent_shops s ON s.id = r.last_shop_id
+       WHERE r.user_id = ?
+       ORDER BY r.created_at DESC, r.rowid DESC`,
+      uid,
+    );
 
-    return rows.map((row) => mapRecurringRuleRow(db, row));
+    const out: AgentRecurringRule[] = [];
+    for (const row of rows) {
+      out.push(await mapRecurringRuleRow(db, row));
+    }
+    return out;
   });
 }
 
@@ -1554,34 +1562,30 @@ export function listRecurringRules(userId?: string): AgentRecurringRule[] {
  * Thực thi một chu kỳ mua định kỳ (hỗ trợ chống lặp idempotency, tự đổi shop khi hết hàng,
  * và chốt chặn duyệt giá Price Drift Guard khi vượt trần ngân sách).
  */
-export function runRecurringCycle(
+export async function runRecurringCycle(
   ruleId: string,
   cycleKey?: string,
-): AgentCycleResult {
+): Promise<AgentCycleResult> {
   const cleanId = ruleId?.trim();
   if (!cleanId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu mã lịch mua định kỳ (ruleId).", 400);
   }
 
-  return withTransaction((db) => {
-    const rule = db
-      .prepare("SELECT * FROM agent_recurring_rules WHERE id = ?")
-      .get(cleanId) as
-      | {
-          id: string;
-          user_id: string;
-          product_id: string;
-          quantity: number;
-          interval_days: number;
-          max_total_vnd: number;
-          min_rating: number;
-          preference: string;
-          status: "ACTIVE" | "PAUSED" | "CANCELLED";
-          last_shop_id: string | null;
-          last_total_vnd: number | null;
-          cycle_count: number;
-        }
-      | undefined;
+  return withTransaction(async (db) => {
+    const rule = await db.get<{
+      id: string;
+      user_id: string;
+      product_id: string;
+      quantity: number;
+      interval_days: number;
+      max_total_vnd: number;
+      min_rating: number;
+      preference: string;
+      status: "ACTIVE" | "PAUSED" | "CANCELLED";
+      last_shop_id: string | null;
+      last_total_vnd: number | null;
+      cycle_count: number;
+    }>("SELECT * FROM agent_recurring_rules WHERE id = ?", cleanId);
 
     if (!rule) {
       throw new ServiceError("RULE_NOT_FOUND", "Không tìm thấy lịch mua định kỳ.", 404);
@@ -1591,7 +1595,7 @@ export function runRecurringCycle(
 
     if (rule.status !== "ACTIVE") {
       const msg = `Bỏ qua chu kỳ vì lịch định kỳ đang ở trạng thái ${rule.status}.`;
-      const decisionLog = insertDecisionLogInTx(db, {
+      const decisionLog = await insertDecisionLogInTx(db, {
         userId: rule.user_id,
         ruleId: rule.id,
         productId: rule.product_id,
@@ -1615,33 +1619,31 @@ export function runRecurringCycle(
         : String(rule.cycle_count + 1);
     const idempotencyKey = `rule_${rule.id}_${effectiveCycleKey}`;
 
-    const existingOrderRow = db
-      .prepare(
-        `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
-         FROM agent_orders o
-         JOIN products p ON p.id = o.product_id
-         JOIN agent_shops s ON s.id = o.shop_id
-         WHERE o.idempotency_key = ?`,
-      )
-      .get(idempotencyKey) as AgentOrderJoinRow | undefined;
+    const existingOrderRow = await db.get<AgentOrderJoinRow>(
+      `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
+       FROM agent_orders o
+       JOIN products p ON p.id = o.product_id
+       JOIN agent_shops s ON s.id = o.shop_id
+       WHERE o.idempotency_key = ?`,
+      idempotencyKey,
+    );
 
     if (existingOrderRow) {
       const existingOrder = mapAgentOrderRow(existingOrderRow);
-      const existingLogRow = db
-        .prepare(
-          `SELECT l.*, p.name AS product_name, s.name AS chosen_shop_name
-           FROM agent_decision_logs l
-           LEFT JOIN products p ON p.id = l.product_id
-           LEFT JOIN agent_shops s ON s.id = l.chosen_shop_id
-           WHERE l.order_id = ?
-           ORDER BY l.created_at DESC, l.rowid DESC
-           LIMIT 1`,
-        )
-        .get(existingOrder.id) as DecisionLogJoinRow | undefined;
+      const existingLogRow = await db.get<DecisionLogJoinRow>(
+        `SELECT l.*, p.name AS product_name, s.name AS chosen_shop_name
+         FROM agent_decision_logs l
+         LEFT JOIN products p ON p.id = l.product_id
+         LEFT JOIN agent_shops s ON s.id = l.chosen_shop_id
+         WHERE l.order_id = ?
+         ORDER BY l.created_at DESC, l.rowid DESC
+         LIMIT 1`,
+        existingOrder.id,
+      );
 
       const decisionLog = existingLogRow
         ? mapDecisionLogRow(existingLogRow)
-        : insertDecisionLogInTx(db, {
+        : await insertDecisionLogInTx(db, {
             userId: rule.user_id,
             ruleId: rule.id,
             orderId: existingOrder.id,
@@ -1664,7 +1666,7 @@ export function runRecurringCycle(
     }
 
     const preference = normalizePreference(rule.preference);
-    const comparison = compareProductOffersInTx(db, rule.product_id, {
+    const comparison = await compareProductOffersInTx(db, rule.product_id, {
       preference,
       minRating: rule.min_rating,
       maxTotalVnd: rule.max_total_vnd,
@@ -1675,12 +1677,14 @@ export function runRecurringCycle(
     );
 
     if (inStockAndRated.length === 0) {
-      db.prepare(
+      await db.run(
         "UPDATE agent_recurring_rules SET last_run_at = ? WHERE id = ?",
-      ).run(now, rule.id);
+        now,
+        rule.id,
+      );
 
       const msg = `Không có nhà cung cấp nào đủ tồn kho (>= ${rule.quantity}) và đạt đánh giá >= ${rule.min_rating}★ cho ${comparison.product.name}.`;
-      const decisionLog = insertDecisionLogInTx(db, {
+      const decisionLog = await insertDecisionLogInTx(db, {
         userId: rule.user_id,
         ruleId: rule.id,
         productId: rule.product_id,
@@ -1703,20 +1707,19 @@ export function runRecurringCycle(
     );
 
     if (withinBudgetOffers.length === 0) {
-      const candidate = inStockAndRated[0];
+      const candidate = inStockAndRated[0]!;
       const orderTotalVnd =
         candidate.priceVnd * rule.quantity + candidate.shippingFeeVnd;
       const orderId = `ago-${crypto.randomUUID().slice(0, 8)}`;
-      const orderCode = generateUniqueOrderCode(db);
+      const orderCode = await generateUniqueOrderCode(db);
       const reason = `Cảnh báo biến động giá (Price Drift Guard): báo giá tốt nhất từ ${candidate.shopName} có tổng ${formatVnd(orderTotalVnd)} vượt trần ngân sách ${formatVnd(rule.max_total_vnd)}. Chờ khách hàng duyệt thủ công (chưa trừ ví Credit).`;
 
-      db.prepare(
+      await db.run(
         `INSERT INTO agent_orders (
           id, order_code, user_id, product_id, offer_id, shop_id, quantity,
           unit_price_vnd, shipping_fee_vnd, total_vnd, status, source, rule_id,
           idempotency_key, decision_reason, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', 'AUTO_RECURRING', ?, ?, ?, ?)`,
-      ).run(
         orderId,
         orderCode,
         rule.user_id,
@@ -1733,11 +1736,13 @@ export function runRecurringCycle(
         now,
       );
 
-      db.prepare(
+      await db.run(
         "UPDATE agent_recurring_rules SET last_run_at = ? WHERE id = ?",
-      ).run(now, rule.id);
+        now,
+        rule.id,
+      );
 
-      const decisionLog = insertDecisionLogInTx(db, {
+      const decisionLog = await insertDecisionLogInTx(db, {
         userId: rule.user_id,
         ruleId: rule.id,
         orderId,
@@ -1749,7 +1754,7 @@ export function runRecurringCycle(
         createdAt: now,
       });
 
-      const pendingOrder = fetchAgentOrderById(db, orderId);
+      const pendingOrder = await fetchAgentOrderById(db, orderId);
       return {
         status: "PENDING_APPROVAL",
         order: pendingOrder,
@@ -1760,17 +1765,19 @@ export function runRecurringCycle(
       };
     }
 
-    const chosen = withinBudgetOffers[0];
+    const chosen = withinBudgetOffers[0]!;
     const orderTotalVnd = chosen.priceVnd * rule.quantity + chosen.shippingFeeVnd;
-    const wallet = ensureWalletInTx(db, rule.user_id);
+    const wallet = await ensureWalletInTx(db, rule.user_id);
 
     if (wallet.balanceVnd < orderTotalVnd) {
-      db.prepare(
+      await db.run(
         "UPDATE agent_recurring_rules SET last_run_at = ? WHERE id = ?",
-      ).run(now, rule.id);
+        now,
+        rule.id,
+      );
 
       const msg = `Số dư ví Credit (${formatVnd(wallet.balanceVnd)}) không đủ để thanh toán đơn định kỳ ${formatVnd(orderTotalVnd)} tại ${chosen.shopName}.`;
-      const decisionLog = insertDecisionLogInTx(db, {
+      const decisionLog = await insertDecisionLogInTx(db, {
         userId: rule.user_id,
         ruleId: rule.id,
         productId: rule.product_id,
@@ -1797,9 +1804,10 @@ export function runRecurringCycle(
 
     let prevShopName = rule.last_shop_id ?? "";
     if (switchedShop && rule.last_shop_id) {
-      const prevShop = db
-        .prepare("SELECT name FROM agent_shops WHERE id = ?")
-        .get(rule.last_shop_id) as { name: string } | undefined;
+      const prevShop = await db.get<{ name: string }>(
+        "SELECT name FROM agent_shops WHERE id = ?",
+        rule.last_shop_id,
+      );
       if (prevShop?.name) {
         prevShopName = prevShop.name;
       }
@@ -1809,7 +1817,7 @@ export function runRecurringCycle(
       ? `Tự động chuyển nhà cung cấp từ ${prevShopName} -> ${chosen.shopName} cho chu kỳ #${rule.cycle_count + 1} (tổng ${formatVnd(orderTotalVnd)}, ${chosen.shopRating}★, điểm ${chosen.compositeScore}/100).`
       : `Tự động đặt hàng định kỳ chu kỳ #${rule.cycle_count + 1} tại ${chosen.shopName} (tổng ${formatVnd(orderTotalVnd)}, trong ngân sách ${formatVnd(rule.max_total_vnd)}).`;
 
-    const placed = placeCreditOrderInTx(db, {
+    const placed = await placeCreditOrderInTx(db, {
       userId: rule.user_id,
       offerId: chosen.offerId,
       quantity: rule.quantity,
@@ -1823,29 +1831,35 @@ export function runRecurringCycle(
       Date.now() + rule.interval_days * 86_400_000,
     ).toISOString();
 
-    db.prepare(
+    await db.run(
       `UPDATE agent_recurring_rules
        SET last_shop_id = ?, last_total_vnd = ?, last_run_at = ?, next_run_at = ?,
            cycle_count = cycle_count + 1
        WHERE id = ?`,
-    ).run(chosen.shopId, orderTotalVnd, now, nextRunAt, rule.id);
+      chosen.shopId,
+      orderTotalVnd,
+      now,
+      nextRunAt,
+      rule.id,
+    );
 
-    const logRow = db
-      .prepare(
-        `SELECT id FROM agent_decision_logs
-         WHERE order_id = ?
-         ORDER BY created_at DESC, rowid DESC
-         LIMIT 1`,
-      )
-      .get(placed.order.id) as { id: string } | undefined;
+    const logRow = await db.get<{ id: string }>(
+      `SELECT id FROM agent_decision_logs
+       WHERE order_id = ?
+       ORDER BY created_at DESC, rowid DESC
+       LIMIT 1`,
+      placed.order.id,
+    );
 
     if (switchedShop && logRow) {
-      db.prepare(
+      await db.run(
         "UPDATE agent_decision_logs SET action = 'SWITCHED_SHOP', reason = ? WHERE id = ?",
-      ).run(decisionReason, logRow.id);
+        decisionReason,
+        logRow.id,
+      );
     }
 
-    const decisionLog = logRow ? fetchDecisionLogById(db, logRow.id) : null;
+    const decisionLog = logRow ? await fetchDecisionLogById(db, logRow.id) : null;
 
     return {
       status: switchedShop ? "SWITCHED_SHOP" : "ORDERED",
@@ -1861,39 +1875,39 @@ export function runRecurringCycle(
 /**
  * Phê duyệt đơn hàng đang chờ duyệt vượt ngân sách (PENDING_APPROVAL -> PAID).
  */
-export function approvePendingOrder(
+export async function approvePendingOrder(
   orderId: string,
   userId?: string,
-): {
+): Promise<{
   order: AgentOrderSummary;
   walletBalanceVnd: number;
   mirroredOrderCode: string | null;
-} {
+}> {
   const cleanOrderId = orderId?.trim();
   if (!cleanOrderId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu mã đơn hàng cần duyệt.", 400);
   }
 
-  return withTransaction((db) => {
-    const orderRow = db
-      .prepare("SELECT * FROM agent_orders WHERE id = ? OR order_code = ?")
-      .get(cleanOrderId, cleanOrderId) as
-      | {
-          id: string;
-          order_code: string;
-          user_id: string;
-          product_id: string;
-          offer_id: string;
-          shop_id: string;
-          quantity: number;
-          unit_price_vnd: number;
-          shipping_fee_vnd: number;
-          total_vnd: number;
-          status: string;
-          rule_id: string | null;
-          decision_reason: string;
-        }
-      | undefined;
+  return withTransaction(async (db) => {
+    const orderRow = await db.get<{
+      id: string;
+      order_code: string;
+      user_id: string;
+      product_id: string;
+      offer_id: string;
+      shop_id: string;
+      quantity: number;
+      unit_price_vnd: number;
+      shipping_fee_vnd: number;
+      total_vnd: number;
+      status: string;
+      rule_id: string | null;
+      decision_reason: string;
+    }>(
+      "SELECT * FROM agent_orders WHERE id = ? OR order_code = ?",
+      cleanOrderId,
+      cleanOrderId,
+    );
 
     if (!orderRow) {
       throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng Agent.", 404);
@@ -1915,23 +1929,20 @@ export function approvePendingOrder(
       );
     }
 
-    const offerRow = db
-      .prepare(
-        `SELECT o.id, o.stock, p.name AS product_name, p.stock AS product_stock, s.name AS shop_name
-         FROM agent_offers o
-         JOIN products p ON p.id = o.product_id
-         JOIN agent_shops s ON s.id = o.shop_id
-         WHERE o.id = ?`,
-      )
-      .get(orderRow.offer_id) as
-      | {
-          id: string;
-          stock: number;
-          product_name: string;
-          product_stock: number;
-          shop_name: string;
-        }
-      | undefined;
+    const offerRow = await db.get<{
+      id: string;
+      stock: number;
+      product_name: string;
+      product_stock: number;
+      shop_name: string;
+    }>(
+      `SELECT o.id, o.stock, p.name AS product_name, p.stock AS product_stock, s.name AS shop_name
+       FROM agent_offers o
+       JOIN products p ON p.id = o.product_id
+       JOIN agent_shops s ON s.id = o.shop_id
+       WHERE o.id = ?`,
+      orderRow.offer_id,
+    );
 
     if (!offerRow) {
       throw new ServiceError("OFFER_NOT_FOUND", "Không tìm thấy báo giá của đơn hàng.", 404);
@@ -1945,7 +1956,7 @@ export function approvePendingOrder(
       );
     }
 
-    const wallet = ensureWalletInTx(db, orderRow.user_id);
+    const wallet = await ensureWalletInTx(db, orderRow.user_id);
     if (wallet.balanceVnd < orderRow.total_vnd) {
       throw new ServiceError(
         "INSUFFICIENT_CREDIT",
@@ -1957,36 +1968,46 @@ export function approvePendingOrder(
     const now = new Date().toISOString();
     const newBalance = wallet.balanceVnd - orderRow.total_vnd;
 
-    db.prepare(
+    await db.run(
       "UPDATE agent_wallets SET balance_vnd = ?, updated_at = ? WHERE user_id = ?",
-    ).run(newBalance, now, orderRow.user_id);
+      newBalance,
+      now,
+      orderRow.user_id,
+    );
 
-    const offerUpdate = db
-      .prepare(
-        "UPDATE agent_offers SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
-      )
-      .run(orderRow.quantity, now, orderRow.offer_id, orderRow.quantity);
+    const offerUpdate = await db.run(
+      "UPDATE agent_offers SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
+      orderRow.quantity,
+      now,
+      orderRow.offer_id,
+      orderRow.quantity,
+    );
     if (offerUpdate.changes === 0) {
       throw new ServiceError("OUT_OF_STOCK", "Tồn kho báo giá vừa hết.", 409);
     }
 
     if (offerRow.product_stock >= orderRow.quantity) {
-      db.prepare(
+      await db.run(
         "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
-      ).run(orderRow.quantity, now, orderRow.product_id, orderRow.quantity);
+        orderRow.quantity,
+        now,
+        orderRow.product_id,
+        orderRow.quantity,
+      );
     }
 
     const approvalReason = `Khách hàng đã phê duyệt đơn vượt trần ngân sách (${formatVnd(orderRow.total_vnd)}) tại ${offerRow.shop_name}.`;
 
-    db.prepare(
+    await db.run(
       "UPDATE agent_orders SET status = 'PAID', decision_reason = ? WHERE id = ?",
-    ).run(approvalReason, orderRow.id);
+      approvalReason,
+      orderRow.id,
+    );
 
-    db.prepare(
+    await db.run(
       `INSERT INTO agent_credit_transactions (
         id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
       ) VALUES (?, ?, ?, 'DEBIT', ?, ?, ?, ?)`,
-    ).run(
       `txn-${crypto.randomUUID().slice(0, 8)}`,
       orderRow.user_id,
       -orderRow.total_vnd,
@@ -1997,20 +2018,20 @@ export function approvePendingOrder(
     );
 
     if (orderRow.rule_id) {
-      const ruleRow = db
-        .prepare("SELECT interval_days FROM agent_recurring_rules WHERE id = ?")
-        .get(orderRow.rule_id) as { interval_days: number } | undefined;
+      const ruleRow = await db.get<{ interval_days: number }>(
+        "SELECT interval_days FROM agent_recurring_rules WHERE id = ?",
+        orderRow.rule_id,
+      );
       const intervalDays = ruleRow?.interval_days ?? 30;
       const nextRunAt = new Date(
         Date.now() + intervalDays * 86_400_000,
       ).toISOString();
 
-      db.prepare(
+      await db.run(
         `UPDATE agent_recurring_rules
          SET last_shop_id = ?, last_total_vnd = ?, last_run_at = ?, next_run_at = ?,
              cycle_count = cycle_count + 1
          WHERE id = ?`,
-      ).run(
         orderRow.shop_id,
         orderRow.total_vnd,
         now,
@@ -2019,7 +2040,7 @@ export function approvePendingOrder(
       );
     }
 
-    insertDecisionLogInTx(db, {
+    await insertDecisionLogInTx(db, {
       userId: orderRow.user_id,
       ruleId: orderRow.rule_id,
       orderId: orderRow.id,
@@ -2031,7 +2052,7 @@ export function approvePendingOrder(
       createdAt: now,
     });
 
-    const mirroredOrderCode = mirrorPaidOrderToMainOrdersInTx(db, {
+    const mirroredOrderCode = await mirrorPaidOrderToMainOrdersInTx(db, {
       userId: orderRow.user_id,
       orderCode: orderRow.order_code,
       productId: orderRow.product_id,
@@ -2045,7 +2066,7 @@ export function approvePendingOrder(
       createdAt: now,
     });
 
-    const updatedOrder = fetchAgentOrderById(db, orderRow.id);
+    const updatedOrder = await fetchAgentOrderById(db, orderRow.id);
     if (!updatedOrder) {
       throw new ServiceError("INTERNAL_ERROR", "Không thể đọc lại đơn hàng sau duyệt.", 500);
     }
@@ -2061,19 +2082,19 @@ export function approvePendingOrder(
 /**
  * Mô phỏng biến động thị trường (tăng giá top offer hoặc hết hàng) để kiểm thử Agent.
  */
-export function simulateMarketChange(input: {
+export async function simulateMarketChange(input: {
   offerId?: string;
   ruleId?: string;
   mode?: "raise_top_price" | "out_of_stock";
   factor?: number;
   newPriceVnd?: number;
   newStock?: number;
-}): {
+}): Promise<{
   offerId: string;
   priceVnd: number;
   stock: number;
   mode: string;
-} {
+}> {
   const mode = input.mode ?? "raise_top_price";
   if (mode !== "raise_top_price" && mode !== "out_of_stock") {
     throw new ServiceError(
@@ -2083,27 +2104,23 @@ export function simulateMarketChange(input: {
     );
   }
 
-  return withTransaction((db) => {
+  return withTransaction(async (db) => {
     let targetOfferId = input.offerId?.trim() || "";
 
     if (!targetOfferId && input.ruleId?.trim()) {
-      const rule = db
-        .prepare("SELECT * FROM agent_recurring_rules WHERE id = ?")
-        .get(input.ruleId.trim()) as
-        | {
-            id: string;
-            product_id: string;
-            preference: string;
-            min_rating: number;
-            max_total_vnd: number;
-          }
-        | undefined;
+      const rule = await db.get<{
+        id: string;
+        product_id: string;
+        preference: string;
+        min_rating: number;
+        max_total_vnd: number;
+      }>("SELECT * FROM agent_recurring_rules WHERE id = ?", input.ruleId.trim());
 
       if (!rule) {
         throw new ServiceError("RULE_NOT_FOUND", "Không tìm thấy lịch mua định kỳ.", 404);
       }
 
-      const cmp = compareProductOffersInTx(db, rule.product_id, {
+      const cmp = await compareProductOffersInTx(db, rule.product_id, {
         preference: normalizePreference(rule.preference),
         minRating: rule.min_rating,
         maxTotalVnd: rule.max_total_vnd,
@@ -2123,11 +2140,10 @@ export function simulateMarketChange(input: {
       );
     }
 
-    const offer = db
-      .prepare("SELECT id, price_vnd, stock FROM agent_offers WHERE id = ?")
-      .get(targetOfferId) as
-      | { id: string; price_vnd: number; stock: number }
-      | undefined;
+    const offer = await db.get<{ id: string; price_vnd: number; stock: number }>(
+      "SELECT id, price_vnd, stock FROM agent_offers WHERE id = ?",
+      targetOfferId,
+    );
 
     if (!offer) {
       throw new ServiceError("OFFER_NOT_FOUND", "Không tìm thấy báo giá cần mô phỏng.", 404);
@@ -2142,9 +2158,12 @@ export function simulateMarketChange(input: {
         input.newStock != null && Number.isFinite(Number(input.newStock))
           ? Math.max(0, Math.floor(Number(input.newStock)))
           : 0;
-      db.prepare(
+      await db.run(
         "UPDATE agent_offers SET stock = ?, updated_at = ? WHERE id = ?",
-      ).run(nextStock, now, offer.id);
+        nextStock,
+        now,
+        offer.id,
+      );
     } else {
       if (
         input.newPriceVnd != null &&
@@ -2164,9 +2183,12 @@ export function simulateMarketChange(input: {
           Math.round((offer.price_vnd * factor) / 1000) * 1000,
         );
       }
-      db.prepare(
+      await db.run(
         "UPDATE agent_offers SET price_vnd = ?, updated_at = ? WHERE id = ?",
-      ).run(nextPrice, now, offer.id);
+        nextPrice,
+        now,
+        offer.id,
+      );
     }
 
     return {
@@ -2181,19 +2203,20 @@ export function simulateMarketChange(input: {
 /**
  * Liệt kê danh sách đơn hàng Agent Commerce của userId.
  */
-export function listAgentOrders(userId?: string): AgentOrderSummary[] {
+export async function listAgentOrders(
+  userId?: string,
+): Promise<AgentOrderSummary[]> {
   const uid = resolveAgentUserId(userId);
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
-       FROM agent_orders o
-       JOIN products p ON p.id = o.product_id
-       JOIN agent_shops s ON s.id = o.shop_id
-       WHERE o.user_id = ?
-       ORDER BY o.created_at DESC, o.rowid DESC`,
-    )
-    .all(uid) as unknown as AgentOrderJoinRow[];
+  const db = await getDb();
+  const rows = await db.all<AgentOrderJoinRow>(
+    `SELECT o.*, p.name AS product_name, p.slug AS product_slug, s.name AS shop_name
+     FROM agent_orders o
+     JOIN products p ON p.id = o.product_id
+     JOIN agent_shops s ON s.id = o.shop_id
+     WHERE o.user_id = ?
+     ORDER BY o.created_at DESC, o.rowid DESC`,
+    uid,
+  );
 
   return rows.map(mapAgentOrderRow);
 }
@@ -2201,20 +2224,21 @@ export function listAgentOrders(userId?: string): AgentOrderSummary[] {
 /**
  * Liệt kê nhật ký quyết định AI Agent của userId.
  */
-export function listAgentDecisionLogs(userId?: string): AgentDecisionLog[] {
+export async function listAgentDecisionLogs(
+  userId?: string,
+): Promise<AgentDecisionLog[]> {
   const uid = resolveAgentUserId(userId);
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT l.*, p.name AS product_name, s.name AS chosen_shop_name
-       FROM agent_decision_logs l
-       LEFT JOIN products p ON p.id = l.product_id
-       LEFT JOIN agent_shops s ON s.id = l.chosen_shop_id
-       WHERE l.user_id = ?
-       ORDER BY l.created_at DESC, l.rowid DESC
-       LIMIT 100`,
-    )
-    .all(uid) as unknown as DecisionLogJoinRow[];
+  const db = await getDb();
+  const rows = await db.all<DecisionLogJoinRow>(
+    `SELECT l.*, p.name AS product_name, s.name AS chosen_shop_name
+     FROM agent_decision_logs l
+     LEFT JOIN products p ON p.id = l.product_id
+     LEFT JOIN agent_shops s ON s.id = l.chosen_shop_id
+     WHERE l.user_id = ?
+     ORDER BY l.created_at DESC, l.rowid DESC
+     LIMIT 100`,
+    uid,
+  );
 
   return rows.map(mapDecisionLogRow);
 }

@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("query") ?? undefined;
     const status = searchParams.get("status") ?? undefined;
-    return ok(listAdminVouchers(token, { query, status }));
+    return ok(await listAdminVouchers(token, { query, status }));
   } catch (err) {
     return handleApiError(err);
   }
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   try {
     const token = await getAdminTokenFromCookies();
     const body = (await request.json()) as GenerateVoucherInput;
-    const voucher = createAdminVoucher(token, body);
+    const voucher = await createAdminVoucher(token, body);
     return ok({ voucher }, 201);
   } catch (err) {
     return handleApiError(err);
@@ -40,7 +40,7 @@ export async function PATCH(request: NextRequest) {
       note?: string;
       expiresAt?: string | null;
     };
-    const voucher = updateAdminVoucher(token, body.id ?? "", {
+    const voucher = await updateAdminVoucher(token, body.id ?? "", {
       isActive: body.isActive,
       note: body.note,
       expiresAt: body.expiresAt,
@@ -56,7 +56,7 @@ export async function DELETE(request: NextRequest) {
     const token = await getAdminTokenFromCookies();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id") ?? "";
-    const result = deleteAdminVoucher(token, id);
+    const result = await deleteAdminVoucher(token, id);
     return ok(result);
   } catch (err) {
     return handleApiError(err);

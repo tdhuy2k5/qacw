@@ -11,10 +11,10 @@ import { tryGetUserIdFromToken } from "@/services/AuthService";
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
+    const userId = await tryGetUserIdFromToken(token);
     return ok({
-      orders: listAgentOrders(userId),
-      logs: listAgentDecisionLogs(userId),
+      orders: await listAgentOrders(userId),
+      logs: await listAgentDecisionLogs(userId),
     });
   } catch (err) {
     return handleApiError(err);
@@ -24,7 +24,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
+    const userId = await tryGetUserIdFromToken(token);
     const body = (await request.json()) as {
       offerId?: string;
       quantity?: number | string;
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       throw new ServiceError("VALIDATION_ERROR", "Thiếu offerId để đặt hàng.", 400);
     }
 
-    const result = placeCreditOrder({
+    const result = await placeCreditOrder({
       userId,
       offerId,
       quantity: Number(body.quantity ?? 1),

@@ -117,6 +117,7 @@ async function callGeminiEmbedApi(
         model: `models/${model}`,
         content: { parts: [{ text }] },
       }),
+      signal: AbortSignal.timeout(20000),
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Network error";
@@ -162,33 +163,35 @@ export async function syncProductEmbedding(productId: string): Promise<{
   action: "upserted" | "deleted" | "skipped";
   modelName?: string;
 }> {
-  const db = getDb();
-  const prod = db
-    .prepare(
-      `SELECT id, slug, name, latin_name, category, price_vnd, original_price_vnd,
-              weight_label, short_desc, primary_image, specs_json, details_json,
-              faqs_json, has_video, video_title, video_url, stock, is_active
-       FROM products WHERE id = ?`,
-    )
-    .get(productId) as unknown as ProductTextRow | undefined;
+  const db = await getDb();
+  const prod = await db.get<ProductTextRow>(
+    `SELECT id, slug, name, latin_name, category, price_vnd, original_price_vnd,
+            weight_label, short_desc, primary_image, specs_json, details_json,
+            faqs_json, has_video, video_title, video_url, stock, is_active
+     FROM products WHERE id = ?`,
+    productId,
+  );
 
   if (!prod || prod.is_active !== 1) {
-    const del = db
-      .prepare("DELETE FROM product_embeddings WHERE product_id = ?")
-      .run(productId);
+    const del = await db.run(
+      "DELETE FROM product_embeddings WHERE product_id = ?",
+      productId,
+    );
     return { action: del.changes > 0 ? "deleted" : "skipped" };
   }
 
   const chunkText = buildProductChunkText(prod);
   const contentHash = computeContentHash(chunkText);
   const targetModel = getGeminiEmbeddingModel();
-  const existing = db
-    .prepare(
-      "SELECT id, content_hash, provider, model_name FROM product_embeddings WHERE product_id = ?",
-    )
-    .get(productId) as
-    | { id: string; content_hash: string; provider: string; model_name: string }
-    | undefined;
+  const existing = await db.get<{
+    id: string;
+    content_hash: string;
+    provider: string;
+    model_name: string;
+  }>(
+    "SELECT id, content_hash, provider, model_name FROM product_embeddings WHERE product_id = ?",
+    productId,
+  );
 
   if (
     existing &&
@@ -203,12 +206,11 @@ export async function syncProductEmbedding(productId: string): Promise<{
   const now = new Date().toISOString();
 
   if (existing) {
-    db.prepare(
+    await db.run(
       `UPDATE product_embeddings
        SET content_hash = ?, chunk_text = ?, embedding_json = ?, provider = 'gemini',
            model_name = ?, dimensions = ?, updated_at = ?
        WHERE product_id = ?`,
-    ).run(
       contentHash,
       chunkText,
       JSON.stringify(vector),
@@ -218,12 +220,11 @@ export async function syncProductEmbedding(productId: string): Promise<{
       productId,
     );
   } else {
-    db.prepare(
+    await db.run(
       `INSERT INTO product_embeddings (
         id, product_id, content_hash, chunk_text, embedding_json,
         provider, model_name, dimensions, updated_at
       ) VALUES (?, ?, ?, ?, ?, 'gemini', ?, ?, ?)`,
-    ).run(
       `emb-${productId}`,
       productId,
       contentHash,
@@ -238,44 +239,43 @@ export async function syncProductEmbedding(productId: string): Promise<{
   return { action: "upserted", modelName };
 }
 
-export function removeProductEmbedding(productId: string): number {
-  const db = getDb();
-  const res = db
-    .prepare("DELETE FROM product_embeddings WHERE product_id = ?")
-    .run(productId);
+export async function removeProductEmbedding(productId: string): Promise<number> {
+  const db = await getDb();
+  const res = await db.run(
+    "DELETE FROM product_embeddings WHERE product_id = ?",
+    productId,
+  );
   return Number(res.changes ?? 0);
 }
 
-export function getRagIndexStatus(): RagIndexStatus {
-  const db = getDb();
-  const activeRow = db
-    .prepare("SELECT COUNT(*) as cnt FROM products WHERE is_active = 1")
-    .get() as { cnt: number };
-  const embRow = db
-    .prepare(
-      `SELECT
-        COUNT(*) as totalEmbeddings,
-        SUM(CASE WHEN provider = 'gemini' THEN 1 ELSE 0 END) as geminiEmbeddings,
-        SUM(CASE WHEN provider = 'local-ngram' THEN 1 ELSE 0 END) as localEmbeddings,
-        MAX(updated_at) as lastSyncedAt
-      FROM product_embeddings`,
-    )
-    .get() as {
+export async function getRagIndexStatus(): Promise<RagIndexStatus> {
+  const db = await getDb();
+  const activeRow = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM products WHERE is_active = 1",
+  );
+  const embRow = await db.get<{
     totalEmbeddings: number;
     geminiEmbeddings: number | null;
     localEmbeddings: number | null;
     lastSyncedAt: string | null;
-  };
+  }>(
+    `SELECT
+      COUNT(*) as totalEmbeddings,
+      SUM(CASE WHEN provider = 'gemini' THEN 1 ELSE 0 END) as geminiEmbeddings,
+      SUM(CASE WHEN provider = 'local-ngram' THEN 1 ELSE 0 END) as localEmbeddings,
+      MAX(updated_at) as lastSyncedAt
+    FROM product_embeddings`,
+  );
 
   return {
     geminiConfigured: isGeminiConfigured(),
     chatModel: process.env.GEMINI_CHAT_MODEL?.trim() || "(chưa cấu hình)",
     embeddingModel: process.env.GEMINI_EMBEDDING_MODEL?.trim() || "(chưa cấu hình)",
-    totalActiveProducts: activeRow.cnt ?? 0,
-    totalEmbeddings: embRow.totalEmbeddings ?? 0,
-    geminiEmbeddings: embRow.geminiEmbeddings ?? 0,
-    localEmbeddings: embRow.localEmbeddings ?? 0,
-    lastSyncedAt: embRow.lastSyncedAt ?? null,
+    totalActiveProducts: activeRow?.cnt ?? 0,
+    totalEmbeddings: embRow?.totalEmbeddings ?? 0,
+    geminiEmbeddings: embRow?.geminiEmbeddings ?? 0,
+    localEmbeddings: embRow?.localEmbeddings ?? 0,
+    lastSyncedAt: embRow?.lastSyncedAt ?? null,
   };
 }
 
@@ -287,19 +287,17 @@ export async function syncAllProductEmbeddings(): Promise<{
   requireGeminiApiKey();
   getGeminiEmbeddingModel();
 
-  const db = getDb();
+  const db = await getDb();
   // Purge any old non-gemini or orphaned embeddings
-  const delRes = db
-    .prepare(
-      `DELETE FROM product_embeddings
-       WHERE provider != 'gemini'
-          OR product_id NOT IN (SELECT id FROM products WHERE is_active = 1)`,
-    )
-    .run();
+  const delRes = await db.run(
+    `DELETE FROM product_embeddings
+     WHERE provider != 'gemini'
+        OR product_id NOT IN (SELECT id FROM products WHERE is_active = 1)`,
+  );
 
-  const activeIds = db
-    .prepare("SELECT id FROM products WHERE is_active = 1")
-    .all() as unknown as Array<{ id: string }>;
+  const activeIds = await db.all<{ id: string }>(
+    "SELECT id FROM products WHERE is_active = 1",
+  );
 
   let upserted = 0;
   for (const row of activeIds) {
@@ -308,7 +306,7 @@ export async function syncAllProductEmbeddings(): Promise<{
   }
 
   return {
-    status: getRagIndexStatus(),
+    status: await getRagIndexStatus(),
     upserted,
     deletedStale: Number(delRes.changes ?? 0),
   };
@@ -327,24 +325,23 @@ export async function retrieveRelevantProducts(
   // Ensure all active products have fresh Gemini embeddings for the configured model
   await syncAllProductEmbeddings();
 
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT p.id, p.slug, p.name, p.latin_name, p.category, p.price_vnd,
-              p.original_price_vnd, p.weight_label, p.short_desc, p.primary_image,
-              p.has_video, p.video_title, p.video_url, p.stock, p.is_active,
-              e.chunk_text, e.embedding_json, e.model_name
-       FROM products p
-       JOIN product_embeddings e ON e.product_id = p.id
-       WHERE p.is_active = 1 AND e.provider = 'gemini' AND e.model_name = ?`,
-    )
-    .all(targetModel) as unknown as Array<
+  const db = await getDb();
+  const rows = await db.all<
     ProductTextRow & {
       chunk_text: string;
       embedding_json: string;
       model_name: string;
     }
-  >;
+  >(
+    `SELECT p.id, p.slug, p.name, p.latin_name, p.category, p.price_vnd,
+            p.original_price_vnd, p.weight_label, p.short_desc, p.primary_image,
+            p.has_video, p.video_title, p.video_url, p.stock, p.is_active,
+            e.chunk_text, e.embedding_json, e.model_name
+     FROM products p
+     JOIN product_embeddings e ON e.product_id = p.id
+     WHERE p.is_active = 1 AND e.provider = 'gemini' AND e.model_name = ?`,
+    targetModel,
+  );
 
   if (rows.length === 0) {
     throw new ServiceError(

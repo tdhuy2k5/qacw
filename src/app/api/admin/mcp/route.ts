@@ -4,7 +4,7 @@ import { getMcpConsoleStatus } from "@/services/AdminService";
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const status = getMcpConsoleStatus(token);
+    const status = await getMcpConsoleStatus(token);
     return ok(status);
   } catch (err) {
     return handleApiError(err);

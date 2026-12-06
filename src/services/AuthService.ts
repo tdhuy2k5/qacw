@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { getDb } from "@/db/database";
+import { type AppDb, getDb } from "@/db/database";
 import { ServiceError } from "@/lib/errors";
 import { isValidVnPhone, maskPhone, normalizePhone } from "@/lib/format";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -69,10 +69,10 @@ function issueSessionToken(user: {
   return `${payloadB64}.${sig}`;
 }
 
-function generateUsernameFromEmail(
-  db: ReturnType<typeof getDb>,
+async function generateUsernameFromEmail(
+  db: AppDb,
   email: string,
-): string {
+): Promise<string> {
   const localPart = email.split("@")[0] ?? "khach";
   const base =
     localPart
@@ -81,18 +81,19 @@ function generateUsernameFromEmail(
       .slice(0, 20) || "khach";
   const paddedBase = base.length >= 3 ? base : `${base}_user`;
 
-  const dup = db
-    .prepare("SELECT id FROM users WHERE LOWER(username) = ?")
-    .get(paddedBase) as { id: string } | undefined;
+  const dup = await db.get<{ id: string }>(
+    "SELECT id FROM users WHERE LOWER(username) = ?",
+    paddedBase,
+  );
   if (!dup) return paddedBase;
 
   return `${paddedBase}_${crypto.randomUUID().slice(0, 4)}`;
 }
 
-export function loginAdmin(
+export async function loginAdmin(
   password: string,
   identifierInput?: string,
-): {
+): Promise<{
   authenticated: boolean;
   userId: string;
   username: string;
@@ -103,7 +104,7 @@ export function loginAdmin(
   phone: string;
   shippingAddress: string;
   token: string;
-} {
+}> {
   const candidate = password?.trim() ?? "";
   const identifier = (identifierInput?.trim() || "admin").toLowerCase();
 
@@ -111,14 +112,14 @@ export function loginAdmin(
     throw new ServiceError("INVALID_CREDENTIALS", "Vui lòng nhập mật khẩu.", 401);
   }
 
-  const db = getDb();
-  const user = db
-    .prepare(
-      `SELECT id, username, email, password_hash, display_name, role, phone, shipping_address, is_active
-       FROM users
-       WHERE LOWER(username) = ? OR (email != '' AND LOWER(email) = ?)`,
-    )
-    .get(identifier, identifier) as unknown as UserRow | undefined;
+  const db = await getDb();
+  const user = await db.get<UserRow>(
+    `SELECT id, username, email, password_hash, display_name, role, phone, shipping_address, is_active
+     FROM users
+     WHERE LOWER(username) = ? OR (email != '' AND LOWER(email) = ?)`,
+    identifier,
+    identifier,
+  );
 
   if (!user || user.is_active !== 1) {
     throw new ServiceError(
@@ -155,14 +156,14 @@ export function loginAdmin(
   };
 }
 
-export function registerCustomer(input: {
+export async function registerCustomer(input: {
   username?: string;
   email?: string;
   password: string;
   displayName: string;
   phone?: string;
   shippingAddress?: string;
-}): {
+}): Promise<{
   authenticated: boolean;
   userId: string;
   username: string;
@@ -173,7 +174,7 @@ export function registerCustomer(input: {
   phone: string;
   shippingAddress: string;
   token: string;
-} {
+}> {
   const rawEmail = (input.email ?? "").trim().toLowerCase();
   const rawUsername = (input.username ?? "").trim().toLowerCase();
   const password = (input.password ?? "").trim();
@@ -216,21 +217,23 @@ export function registerCustomer(input: {
     throw new ServiceError("VALIDATION_ERROR", "Số điện thoại không hợp lệ.", 400);
   }
 
-  const db = getDb();
+  const db = await getDb();
 
   if (rawEmail) {
-    const dupEmail = db
-      .prepare("SELECT id FROM users WHERE LOWER(email) = ?")
-      .get(rawEmail) as { id: string } | undefined;
+    const dupEmail = await db.get<{ id: string }>(
+      "SELECT id FROM users WHERE LOWER(email) = ?",
+      rawEmail,
+    );
     if (dupEmail) {
       throw new ServiceError("DUPLICATE_USER", "Email này đã được đăng ký.", 409);
     }
   }
 
-  const finalUsername = rawUsername || generateUsernameFromEmail(db, rawEmail);
-  const dupUser = db
-    .prepare("SELECT id FROM users WHERE LOWER(username) = ?")
-    .get(finalUsername) as { id: string } | undefined;
+  const finalUsername = rawUsername || (await generateUsernameFromEmail(db, rawEmail));
+  const dupUser = await db.get<{ id: string }>(
+    "SELECT id FROM users WHERE LOWER(username) = ?",
+    finalUsername,
+  );
   if (dupUser) {
     throw new ServiceError("DUPLICATE_USER", "Tên đăng nhập đã được sử dụng.", 409);
   }
@@ -238,12 +241,11 @@ export function registerCustomer(input: {
   const cleanPhone = rawPhone ? normalizePhone(rawPhone) : "";
   const now = new Date().toISOString();
   const id = `usr-${crypto.randomUUID().slice(0, 8)}`;
-  db.prepare(
+  await db.run(
     `INSERT INTO users (
       id, username, email, password_hash, display_name, role, phone, shipping_address,
       is_active, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, 'CUSTOMER', ?, ?, 1, ?, ?)`,
-  ).run(
     id,
     finalUsername,
     rawEmail,
@@ -384,23 +386,22 @@ export function normalizeAddressCompare(raw: string): string {
     .trim();
 }
 
-export function listUserAddresses(userId: string): UserAddressItem[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT * FROM user_addresses
-       WHERE user_id = ?
-       ORDER BY is_default DESC, updated_at DESC`,
-    )
-    .all(userId) as unknown as UserAddressRow[];
+export async function listUserAddresses(userId: string): Promise<UserAddressItem[]> {
+  const db = await getDb();
+  const rows = await db.all<UserAddressRow>(
+    `SELECT * FROM user_addresses
+     WHERE user_id = ?
+     ORDER BY is_default DESC, updated_at DESC`,
+    userId,
+  );
   return rows.map(mapAddressRow);
 }
 
 /**
  * Lưu địa chỉ giao hàng cho user đã đăng nhập trong transaction nếu chưa có địa chỉ + SĐT trùng lặp.
  */
-export function saveAddressIfNotExistsInTx(
-  db: ReturnType<typeof getDb>,
+export async function saveAddressIfNotExistsInTx(
+  db: AppDb,
   params: {
     userId: string;
     recipientName: string;
@@ -408,7 +409,7 @@ export function saveAddressIfNotExistsInTx(
     shippingAddress: string;
     now?: string;
   },
-): { saved: boolean; duplicate: boolean } {
+): Promise<{ saved: boolean; duplicate: boolean }> {
   const userId = params.userId?.trim() || "";
   const cleanAddress = params.shippingAddress.trim();
   const cleanPhone = normalizePhone(params.phone);
@@ -420,9 +421,11 @@ export function saveAddressIfNotExistsInTx(
   const targetNorm = normalizeAddressCompare(cleanAddress);
   const now = params.now ?? new Date().toISOString();
 
-  const existingAddrs = db
-    .prepare("SELECT id, full_address, phone FROM user_addresses WHERE user_id = ?")
-    .all(userId) as Array<{ id: string; full_address: string; phone: string }>;
+  const existingAddrs = await db.all<{
+    id: string;
+    full_address: string;
+    phone: string;
+  }>("SELECT id, full_address, phone FROM user_addresses WHERE user_id = ?", userId);
 
   const dupRow = existingAddrs.find(
     (a) =>
@@ -431,21 +434,23 @@ export function saveAddressIfNotExistsInTx(
   );
 
   if (dupRow) {
-    db.prepare(
+    await db.run(
       "UPDATE user_addresses SET recipient_name = ?, updated_at = ? WHERE id = ?",
-    ).run(cleanName, now, dupRow.id);
+      cleanName,
+      now,
+      dupRow.id,
+    );
     return { saved: false, duplicate: true };
   }
 
   const isFirst = existingAddrs.length === 0;
   const label = isFirst ? "Nhà riêng" : `Địa chỉ #${existingAddrs.length + 1}`;
 
-  db.prepare(
+  await db.run(
     `INSERT INTO user_addresses (
       id, user_id, label, recipient_name, phone, province, district, ward,
       street_address, full_address, is_default, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, '', '', '', ?, ?, ?, ?, ?)`,
-  ).run(
     `addr-${crypto.randomUUID().slice(0, 8)}`,
     userId,
     label,
@@ -458,27 +463,31 @@ export function saveAddressIfNotExistsInTx(
     now,
   );
 
-  db.prepare(
+  await db.run(
     `UPDATE users
      SET phone = CASE WHEN phone = '' THEN ? ELSE phone END,
          shipping_address = CASE WHEN shipping_address = '' THEN ? ELSE shipping_address END,
          updated_at = ?
      WHERE id = ?`,
-  ).run(cleanPhone, cleanAddress, now, userId);
+    cleanPhone,
+    cleanAddress,
+    now,
+    userId,
+  );
 
   return { saved: true, duplicate: false };
 }
 
-export function getUserAiAddressContext(userId?: string): string {
+export async function getUserAiAddressContext(userId?: string): Promise<string> {
   if (!userId) return "";
-  const db = getDb();
-  const user = db
-    .prepare("SELECT display_name, phone, shipping_address FROM users WHERE id = ?")
-    .get(userId) as
-    | { display_name: string; phone: string; shipping_address: string }
-    | undefined;
+  const db = await getDb();
+  const user = await db.get<{
+    display_name: string;
+    phone: string;
+    shipping_address: string;
+  }>("SELECT display_name, phone, shipping_address FROM users WHERE id = ?", userId);
   if (!user) return "";
-  const addresses = listUserAddresses(userId);
+  const addresses = await listUserAddresses(userId);
   if (addresses.length === 0 && !user.shipping_address) {
     return `Khách hàng đang đăng nhập: ${user.display_name}${user.phone ? ` (SĐT: ${user.phone})` : ""}. Chưa có địa chỉ giao hàng lưu sẵn.`;
   }
@@ -494,7 +503,7 @@ export function getUserAiAddressContext(userId?: string): string {
   return `Khách hàng đang đăng nhập: ${user.display_name}${user.phone ? ` (SĐT: ${user.phone})` : ""}\nSổ địa chỉ đã lưu của khách hàng:\n${addrLines}`;
 }
 
-export function verifyAnySession(token?: string): {
+export async function verifyAnySession(token?: string): Promise<{
   authenticated: boolean;
   userId: string;
   username: string;
@@ -505,15 +514,14 @@ export function verifyAnySession(token?: string): {
   phone: string;
   shippingAddress: string;
   addresses: UserAddressItem[];
-} {
+}> {
   const parsed = parseVerifiedToken(token);
-  const db = getDb();
-  const user = db
-    .prepare(
-      `SELECT id, username, email, display_name, role, phone, shipping_address, is_active
-       FROM users WHERE id = ?`,
-    )
-    .get(parsed.userId) as unknown as Omit<UserRow, "password_hash"> | undefined;
+  const db = await getDb();
+  const user = await db.get<Omit<UserRow, "password_hash">>(
+    `SELECT id, username, email, display_name, role, phone, shipping_address, is_active
+     FROM users WHERE id = ?`,
+    parsed.userId,
+  );
 
   if (!user || user.is_active !== 1) {
     throw new ServiceError(
@@ -529,34 +537,36 @@ export function verifyAnySession(token?: string): {
     username: user.username,
     email: user.email ?? "",
     role: user.role,
-    adminName: user.display_name,
-    displayName: user.display_name,
+    adminName: user.role === "ADMIN" ? user.username : user.display_name,
+    displayName: user.role === "ADMIN" ? user.username : user.display_name,
     phone: user.phone ?? "",
     shippingAddress: user.shipping_address ?? "",
-    addresses: listUserAddresses(user.id),
+    addresses: await listUserAddresses(user.id),
   };
 }
 
-export function tryGetUserIdFromToken(token?: string): string | undefined {
+export async function tryGetUserIdFromToken(
+  token?: string,
+): Promise<string | undefined> {
   if (!token) return undefined;
   try {
-    return verifyAnySession(token).userId;
+    return (await verifyAnySession(token)).userId;
   } catch {
     return undefined;
   }
 }
 
-export function verifyAdminSession(
+export async function verifyAdminSession(
   token?: string,
   requireStrictAdmin = false,
-): {
+): Promise<{
   authenticated: boolean;
   userId: string;
   username: string;
   role: "ADMIN" | "STAFF";
   adminName: string;
-} {
-  const session = verifyAnySession(token);
+}> {
+  const session = await verifyAnySession(token);
   if (session.role !== "ADMIN" && session.role !== "STAFF") {
     throw new ServiceError(
       "FORBIDDEN",
@@ -618,7 +628,7 @@ function mapOrderRow(row: OrderRow): OrderSummary {
   };
 }
 
-export function getMyProfileAndOrders(token?: string): {
+export async function getMyProfileAndOrders(token?: string): Promise<{
   profile: {
     userId: string;
     username: string;
@@ -630,27 +640,24 @@ export function getMyProfileAndOrders(token?: string): {
   };
   orders: OrderSummary[];
   addresses: UserAddressItem[];
-} {
-  const session = verifyAnySession(token);
-  const db = getDb();
+}> {
+  const session = await verifyAnySession(token);
+  const db = await getDb();
 
-  const rows = (
-    session.phone
-      ? db
-          .prepare(
-            `SELECT * FROM orders
-             WHERE user_id = ? OR customer_phone = ?
-             ORDER BY created_at DESC LIMIT 30`,
-          )
-          .all(session.userId, session.phone)
-      : db
-          .prepare(
-            `SELECT * FROM orders
-             WHERE user_id = ?
-             ORDER BY created_at DESC LIMIT 30`,
-          )
-          .all(session.userId)
-  ) as unknown as OrderRow[];
+  const rows = session.phone
+    ? await db.all<OrderRow>(
+        `SELECT * FROM orders
+         WHERE user_id = ? OR customer_phone = ?
+         ORDER BY created_at DESC LIMIT 30`,
+        session.userId,
+        session.phone,
+      )
+    : await db.all<OrderRow>(
+        `SELECT * FROM orders
+         WHERE user_id = ?
+         ORDER BY created_at DESC LIMIT 30`,
+        session.userId,
+      );
 
   return {
     profile: {
@@ -667,7 +674,7 @@ export function getMyProfileAndOrders(token?: string): {
   };
 }
 
-export function upsertMyAddress(
+export async function upsertMyAddress(
   token: string | undefined,
   input: {
     id?: string;
@@ -682,8 +689,8 @@ export function upsertMyAddress(
     lng?: number | null;
     isDefault?: boolean;
   },
-): UserAddressItem[] {
-  const session = verifyAnySession(token);
+): Promise<UserAddressItem[]> {
+  const session = await verifyAnySession(token);
   const label = (input.label ?? "Nhà riêng").trim() || "Nhà riêng";
   const recipientName = (input.recipientName ?? session.displayName).trim();
   const rawPhone = (input.phone ?? session.phone).trim();
@@ -710,19 +717,23 @@ export function upsertMyAddress(
   const fullAddress = [streetAddress, ward, district, province]
     .filter((p) => p.length > 0)
     .join(", ");
-  const db = getDb();
+  const db = await getDb();
   const now = new Date().toISOString();
 
-  const existingCountRow = db
-    .prepare("SELECT COUNT(*) as cnt FROM user_addresses WHERE user_id = ?")
-    .get(session.userId) as { cnt: number };
-  const makeDefault = Boolean(input.isDefault) || existingCountRow.cnt === 0;
+  const existingCountRow = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM user_addresses WHERE user_id = ?",
+    session.userId,
+  );
+  const makeDefault =
+    Boolean(input.isDefault) || (existingCountRow?.cnt ?? 0) === 0;
 
   if (makeDefault) {
-    db.prepare("UPDATE user_addresses SET is_default = 0 WHERE user_id = ?").run(
+    await db.run(
+      "UPDATE user_addresses SET is_default = 0 WHERE user_id = ?",
       session.userId,
     );
-    db.prepare("UPDATE users SET shipping_address = ?, updated_at = ? WHERE id = ?").run(
+    await db.run(
+      "UPDATE users SET shipping_address = ?, updated_at = ? WHERE id = ?",
       fullAddress,
       now,
       session.userId,
@@ -730,19 +741,20 @@ export function upsertMyAddress(
   }
 
   if (input.id) {
-    const owned = db
-      .prepare("SELECT id FROM user_addresses WHERE id = ? AND user_id = ?")
-      .get(input.id, session.userId) as { id: string } | undefined;
+    const owned = await db.get<{ id: string }>(
+      "SELECT id FROM user_addresses WHERE id = ? AND user_id = ?",
+      input.id,
+      session.userId,
+    );
     if (!owned) {
       throw new ServiceError("ADDRESS_NOT_FOUND", "Không tìm thấy địa chỉ.", 404);
     }
-    db.prepare(
+    await db.run(
       `UPDATE user_addresses
        SET label = ?, recipient_name = ?, phone = ?, province = ?, district = ?,
            ward = ?, street_address = ?, full_address = ?, lat = ?, lng = ?,
            is_default = CASE WHEN ? = 1 THEN 1 ELSE is_default END, updated_at = ?
        WHERE id = ? AND user_id = ?`,
-    ).run(
       label,
       recipientName,
       cleanPhone,
@@ -760,12 +772,11 @@ export function upsertMyAddress(
     );
   } else {
     const newId = `addr-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
+    await db.run(
       `INSERT INTO user_addresses (
         id, user_id, label, recipient_name, phone, province, district, ward,
         street_address, full_address, lat, lng, is_default, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
       newId,
       session.userId,
       label,
@@ -787,34 +798,39 @@ export function upsertMyAddress(
   return listUserAddresses(session.userId);
 }
 
-export function deleteMyAddress(
+export async function deleteMyAddress(
   token: string | undefined,
   addressId: string,
-): UserAddressItem[] {
-  const session = verifyAnySession(token);
+): Promise<UserAddressItem[]> {
+  const session = await verifyAnySession(token);
   if (!addressId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu mã địa chỉ cần xóa.", 400);
   }
-  const db = getDb();
-  const target = db
-    .prepare("SELECT id, is_default FROM user_addresses WHERE id = ? AND user_id = ?")
-    .get(addressId, session.userId) as { id: string; is_default: number } | undefined;
+  const db = await getDb();
+  const target = await db.get<{ id: string; is_default: number }>(
+    "SELECT id, is_default FROM user_addresses WHERE id = ? AND user_id = ?",
+    addressId,
+    session.userId,
+  );
   if (!target) {
     throw new ServiceError("ADDRESS_NOT_FOUND", "Không tìm thấy địa chỉ.", 404);
   }
 
-  db.prepare("DELETE FROM user_addresses WHERE id = ? AND user_id = ?").run(
+  await db.run(
+    "DELETE FROM user_addresses WHERE id = ? AND user_id = ?",
     addressId,
     session.userId,
   );
 
-  const remaining = listUserAddresses(session.userId);
+  const remaining = await listUserAddresses(session.userId);
   if (target.is_default === 1 && remaining.length > 0) {
-    db.prepare("UPDATE user_addresses SET is_default = 1 WHERE id = ?").run(
-      remaining[0].id,
+    await db.run(
+      "UPDATE user_addresses SET is_default = 1 WHERE id = ?",
+      remaining[0]!.id,
     );
-    db.prepare("UPDATE users SET shipping_address = ?, updated_at = ? WHERE id = ?").run(
-      remaining[0].fullAddress,
+    await db.run(
+      "UPDATE users SET shipping_address = ?, updated_at = ? WHERE id = ?",
+      remaining[0]!.fullAddress,
       new Date().toISOString(),
       session.userId,
     );
@@ -824,7 +840,7 @@ export function deleteMyAddress(
   return remaining;
 }
 
-export function updateMyProfile(
+export async function updateMyProfile(
   token: string | undefined,
   input: {
     displayName: string;
@@ -834,7 +850,7 @@ export function updateMyProfile(
     currentPassword?: string;
     newPassword?: string;
   },
-): {
+): Promise<{
   userId: string;
   username: string;
   email: string;
@@ -842,8 +858,8 @@ export function updateMyProfile(
   displayName: string;
   phone: string;
   shippingAddress: string;
-} {
-  const session = verifyAnySession(token);
+}> {
+  const session = await verifyAnySession(token);
   const displayName = (input.displayName ?? "").trim();
   const cleanEmail = (input.email ?? "").trim().toLowerCase();
   const rawPhone = (input.phone ?? "").trim();
@@ -863,11 +879,13 @@ export function updateMyProfile(
     throw new ServiceError("VALIDATION_ERROR", "Số điện thoại không hợp lệ.", 400);
   }
 
-  const db = getDb();
+  const db = await getDb();
   if (cleanEmail) {
-    const dupEmail = db
-      .prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?")
-      .get(cleanEmail, session.userId) as { id: string } | undefined;
+    const dupEmail = await db.get<{ id: string }>(
+      "SELECT id FROM users WHERE LOWER(email) = ? AND id != ?",
+      cleanEmail,
+      session.userId,
+    );
     if (dupEmail) {
       throw new ServiceError("DUPLICATE_USER", "Email này đang được dùng cho tài khoản khác.", 409);
     }
@@ -885,9 +903,10 @@ export function updateMyProfile(
         400,
       );
     }
-    const userRow = db
-      .prepare("SELECT password_hash FROM users WHERE id = ?")
-      .get(session.userId) as { password_hash: string } | undefined;
+    const userRow = await db.get<{ password_hash: string }>(
+      "SELECT password_hash FROM users WHERE id = ?",
+      session.userId,
+    );
     if (!userRow || !verifyPassword(input.currentPassword?.trim() ?? "", userRow.password_hash)) {
       throw new ServiceError(
         "INVALID_CREDENTIALS",
@@ -895,11 +914,10 @@ export function updateMyProfile(
         401,
       );
     }
-    db.prepare(
+    await db.run(
       `UPDATE users
        SET display_name = ?, email = ?, phone = ?, shipping_address = ?, password_hash = ?, updated_at = ?
        WHERE id = ?`,
-    ).run(
       displayName,
       cleanEmail,
       cleanPhone,
@@ -909,11 +927,17 @@ export function updateMyProfile(
       session.userId,
     );
   } else {
-    db.prepare(
+    await db.run(
       `UPDATE users
        SET display_name = ?, email = ?, phone = ?, shipping_address = ?, updated_at = ?
        WHERE id = ?`,
-    ).run(displayName, cleanEmail, cleanPhone, shippingAddress, now, session.userId);
+      displayName,
+      cleanEmail,
+      cleanPhone,
+      shippingAddress,
+      now,
+      session.userId,
+    );
   }
 
   return {

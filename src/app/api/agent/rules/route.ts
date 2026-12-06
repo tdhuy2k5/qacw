@@ -12,8 +12,8 @@ type CreateRuleInput = Parameters<typeof createRecurringRule>[0];
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
-    return ok({ rules: listRecurringRules(userId) });
+    const userId = await tryGetUserIdFromToken(token);
+    return ok({ rules: await listRecurringRules(userId) });
   } catch (err) {
     return handleApiError(err);
   }
@@ -22,7 +22,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
+    const userId = await tryGetUserIdFromToken(token);
     const body = (await request.json()) as Omit<CreateRuleInput, "userId">;
     const productId = (body.productId ?? "").trim();
     if (!productId) {
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const rule = createRecurringRule({
+    const rule = await createRecurringRule({
       ...body,
       userId,
       productId,

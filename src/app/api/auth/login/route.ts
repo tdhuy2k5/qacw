@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
       password?: string;
     };
     const identifier = body.identifier ?? body.email ?? body.username;
-    const session = loginAdmin(body.password ?? "", identifier);
+    const session = await loginAdmin(body.password ?? "", identifier);
     const response = NextResponse.json({
       ok: true,
       data: {

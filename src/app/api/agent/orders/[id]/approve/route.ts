@@ -10,8 +10,8 @@ export async function POST(
   try {
     const { id } = await params;
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
-    const result = approvePendingOrder(id, userId);
+    const userId = await tryGetUserIdFromToken(token);
+    const result = await approvePendingOrder(id, userId);
     return ok(result);
   } catch (err) {
     return handleApiError(err);

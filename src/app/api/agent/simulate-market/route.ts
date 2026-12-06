@@ -7,7 +7,7 @@ type SimulateMarketInput = Parameters<typeof simulateMarketChange>[0];
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as SimulateMarketInput;
-    const result = simulateMarketChange(body);
+    const result = await simulateMarketChange(body);
     return ok(result);
   } catch (err) {
     return handleApiError(err);

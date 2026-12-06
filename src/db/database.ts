@@ -1,34 +1,132 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import {
+  createClient,
+  type Client,
+  type InValue,
+  type ResultSet,
+  type Row,
+  type Transaction,
+} from "@libsql/client";
 import { SCHEMA_SQL } from "@/db/schema";
 import { seedDatabase } from "@/db/seed";
 
-let dbInstance: DatabaseSync | null = null;
+export type DbParam = InValue;
 
-function resolveDbPath(): string {
-  if (process.env.QACW_DB_PATH) {
-    return process.env.QACW_DB_PATH;
-  }
-  return path.join(process.cwd(), "data", "qacw.db");
+export interface DbRunResult {
+  changes: number;
+  lastInsertRowid: number | bigint;
 }
 
-function migrateExistingSchema(db: DatabaseSync): void {
-  const userTable = db
-    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
-    .get() as { sql?: string } | undefined;
+export interface AppDb {
+  get<T = Record<string, unknown>>(
+    sql: string,
+    ...args: DbParam[]
+  ): Promise<T | undefined>;
+  all<T = Record<string, unknown>>(sql: string, ...args: DbParam[]): Promise<T[]>;
+  run(sql: string, ...args: DbParam[]): Promise<DbRunResult>;
+  exec(sql: string): Promise<void>;
+}
+
+interface SqlExecutor {
+  execute(stmt: { sql: string; args: InValue[] }): Promise<ResultSet>;
+  executeMultiple(sql: string): Promise<void>;
+}
+
+let cachedClient: Client | null = null;
+let cachedAppDb: AppDb | null = null;
+let cachedUrl: string | null = null;
+let initPromise: Promise<AppDb> | null = null;
+
+function resolveDbConfig(): {
+  url: string;
+  authToken?: string;
+  isLocalFile: boolean;
+} {
+  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+  if (tursoUrl) {
+    return {
+      url: tursoUrl,
+      authToken: process.env.TURSO_AUTH_TOKEN?.trim() || undefined,
+      isLocalFile: false,
+    };
+  }
+
+  const localPath = process.env.QACW_DB_PATH?.trim()
+    ? path.resolve(process.env.QACW_DB_PATH.trim())
+    : path.join(process.cwd(), "data", "qacw.db");
+
+  fs.mkdirSync(path.dirname(localPath), { recursive: true });
+  return {
+    url: pathToFileURL(localPath).href,
+    isLocalFile: true,
+  };
+}
+
+function normalizeArgs(args: unknown[]): InValue[] {
+  return args.map((arg) => (arg === undefined ? null : (arg as InValue)));
+}
+
+function mapRow<T>(columns: string[], row: Row): T {
+  const obj: Record<string, unknown> = {};
+  for (let i = 0; i < columns.length; i += 1) {
+    obj[columns[i]!] = row[i];
+  }
+  return obj as T;
+}
+
+function wrapExecutor(executor: SqlExecutor): AppDb {
+  return {
+    async get<T = Record<string, unknown>>(
+      sql: string,
+      ...args: DbParam[]
+    ): Promise<T | undefined> {
+      const rs = await executor.execute({ sql, args: normalizeArgs(args) });
+      const row = rs.rows[0];
+      if (!row) return undefined;
+      return mapRow<T>(rs.columns, row);
+    },
+    async all<T = Record<string, unknown>>(
+      sql: string,
+      ...args: DbParam[]
+    ): Promise<T[]> {
+      const rs = await executor.execute({ sql, args: normalizeArgs(args) });
+      return rs.rows.map((row) => mapRow<T>(rs.columns, row));
+    },
+    async run(sql: string, ...args: DbParam[]): Promise<DbRunResult> {
+      const rs = await executor.execute({ sql, args: normalizeArgs(args) });
+      return {
+        changes: rs.rowsAffected ?? 0,
+        lastInsertRowid: rs.lastInsertRowid ?? 0,
+      };
+    },
+    async exec(sql: string): Promise<void> {
+      await executor.executeMultiple(sql);
+    },
+  };
+}
+
+async function migrateExistingSchema(
+  client: Client,
+  db: AppDb,
+): Promise<void> {
+  const userTable = await db.get<{ sql?: string }>(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'",
+  );
 
   if (userTable?.sql && !userTable.sql.includes("'CUSTOMER'")) {
-    const userCols = db.prepare("PRAGMA table_info(users)").all() as Array<{
-      name: string;
-    }>;
+    const userCols = await db.all<{ name: string }>("PRAGMA table_info(users)");
     const colNames = new Set(userCols.map((c) => c.name));
     const phoneSelect = colNames.has("phone") ? "phone" : "''";
-    const addrSelect = colNames.has("shipping_address") ? "shipping_address" : "''";
+    const addrSelect = colNames.has("shipping_address")
+      ? "shipping_address"
+      : "''";
 
-    db.exec("BEGIN IMMEDIATE");
+    const tx = await client.transaction("write");
+    const txDb = wrapExecutor(tx);
     try {
-      db.exec(`
+      await txDb.exec(`
         CREATE TABLE users_new (
           id TEXT PRIMARY KEY,
           username TEXT NOT NULL UNIQUE,
@@ -54,81 +152,83 @@ function migrateExistingSchema(db: DatabaseSync): void {
         ALTER TABLE users_new RENAME TO users;
         CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username);
       `);
-      db.exec("COMMIT");
+      await tx.commit();
     } catch (err) {
-      db.exec("ROLLBACK");
+      try {
+        await tx.rollback();
+      } catch {
+        // Ignore rollback failure
+      }
       throw err;
+    } finally {
+      tx.close();
     }
   } else {
-    const userCols = db.prepare("PRAGMA table_info(users)").all() as Array<{
-      name: string;
-    }>;
+    const userCols = await db.all<{ name: string }>("PRAGMA table_info(users)");
     const colNames = new Set(userCols.map((c) => c.name));
     if (!colNames.has("email")) {
-      db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+      await db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
     }
     if (!colNames.has("phone")) {
-      db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+      await db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
     }
     if (!colNames.has("shipping_address")) {
-      db.exec(
+      await db.exec(
         "ALTER TABLE users ADD COLUMN shipping_address TEXT NOT NULL DEFAULT ''",
       );
     }
   }
 
-  db.exec(
+  await db.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email != ''",
   );
 
-  const orderCols = db.prepare("PRAGMA table_info(orders)").all() as Array<{
-    name: string;
-  }>;
+  const orderCols = await db.all<{ name: string }>("PRAGMA table_info(orders)");
   if (!orderCols.some((c) => c.name === "user_id")) {
-    db.exec("ALTER TABLE orders ADD COLUMN user_id TEXT");
+    await db.exec("ALTER TABLE orders ADD COLUMN user_id TEXT");
   }
   if (!orderCols.some((c) => c.name === "discount_vnd")) {
-    db.exec("ALTER TABLE orders ADD COLUMN discount_vnd INTEGER NOT NULL DEFAULT 0");
+    await db.exec(
+      "ALTER TABLE orders ADD COLUMN discount_vnd INTEGER NOT NULL DEFAULT 0",
+    );
   }
   if (!orderCols.some((c) => c.name === "voucher_code")) {
-    db.exec("ALTER TABLE orders ADD COLUMN voucher_code TEXT");
+    await db.exec("ALTER TABLE orders ADD COLUMN voucher_code TEXT");
   }
 
-  const agentOrderCols = db.prepare("PRAGMA table_info(agent_orders)").all() as Array<{
-    name: string;
-  }>;
+  const agentOrderCols = await db.all<{ name: string }>(
+    "PRAGMA table_info(agent_orders)",
+  );
   if (!agentOrderCols.some((c) => c.name === "discount_vnd")) {
-    db.exec("ALTER TABLE agent_orders ADD COLUMN discount_vnd INTEGER NOT NULL DEFAULT 0");
+    await db.exec(
+      "ALTER TABLE agent_orders ADD COLUMN discount_vnd INTEGER NOT NULL DEFAULT 0",
+    );
   }
   if (!agentOrderCols.some((c) => c.name === "voucher_code")) {
-    db.exec("ALTER TABLE agent_orders ADD COLUMN voucher_code TEXT");
+    await db.exec("ALTER TABLE agent_orders ADD COLUMN voucher_code TEXT");
   }
-  db.exec("DROP TABLE IF EXISTS guest_addresses");
+  await db.exec("DROP TABLE IF EXISTS guest_addresses");
 
   // Backfill first default address into user_addresses for existing users with shipping_address
-  const usersToBackfill = db
-    .prepare(
-      `SELECT u.id, u.display_name, u.phone, u.shipping_address
-       FROM users u
-       WHERE u.shipping_address != ''
-         AND NOT EXISTS (SELECT 1 FROM user_addresses a WHERE a.user_id = u.id)`,
-    )
-    .all() as Array<{
+  const usersToBackfill = await db.all<{
     id: string;
     display_name: string;
     phone: string;
     shipping_address: string;
-  }>;
+  }>(
+    `SELECT u.id, u.display_name, u.phone, u.shipping_address
+     FROM users u
+     WHERE u.shipping_address != ''
+       AND NOT EXISTS (SELECT 1 FROM user_addresses a WHERE a.user_id = u.id)`,
+  );
   if (usersToBackfill.length > 0) {
     const now = new Date().toISOString();
-    const insertAddr = db.prepare(
-      `INSERT INTO user_addresses (
-        id, user_id, label, recipient_name, phone, province, district, ward,
-        street_address, full_address, is_default, created_at, updated_at
-      ) VALUES (?, ?, 'Mặc định', ?, ?, '', '', '', ?, ?, 1, ?, ?)`,
-    );
     for (const u of usersToBackfill) {
-      insertAddr.run(
+      await db.run(
+        `INSERT INTO user_addresses (
+          id, user_id, label, recipient_name, phone, province, district, ward,
+          street_address, full_address, is_default, created_at, updated_at
+        ) VALUES (?, ?, 'Mặc định', ?, ?, '', '', '', ?, ?, 1, ?, ?)`,
         `addr-${u.id}`,
         u.id,
         u.display_name,
@@ -142,29 +242,83 @@ function migrateExistingSchema(db: DatabaseSync): void {
   }
 }
 
-export function getDb(): DatabaseSync {
-  if (dbInstance) {
-    return dbInstance;
+async function ensureInitialized(): Promise<{ client: Client; db: AppDb }> {
+  const config = resolveDbConfig();
+  if (cachedClient && cachedAppDb && cachedUrl === config.url && initPromise) {
+    await initPromise;
+    return { client: cachedClient, db: cachedAppDb };
   }
-  const dbPath = resolveDbPath();
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const db = new DatabaseSync(dbPath);
-  db.exec(SCHEMA_SQL);
-  migrateExistingSchema(db);
-  seedDatabase(db);
-  dbInstance = db;
-  return dbInstance;
+
+  if (cachedUrl !== config.url) {
+    if (cachedClient) {
+      try {
+        cachedClient.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+    cachedClient = null;
+    cachedAppDb = null;
+    initPromise = null;
+  }
+
+  if (!initPromise) {
+    const client = createClient({
+      url: config.url,
+      authToken: config.authToken,
+      timeout: config.isLocalFile ? 5000 : undefined,
+    });
+    const db = wrapExecutor(client);
+    cachedClient = client;
+    cachedAppDb = db;
+    cachedUrl = config.url;
+
+    initPromise = (async () => {
+      if (config.isLocalFile) {
+        await client.execute("PRAGMA journal_mode = WAL;");
+      }
+      try {
+        await client.execute("PRAGMA foreign_keys = ON;");
+      } catch {
+        // Some remote endpoints handle FK mode at server level
+      }
+      await db.exec(SCHEMA_SQL);
+      await migrateExistingSchema(client, db);
+      await seedDatabase(db);
+      return db;
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+
+  const db = await initPromise;
+  return { client: cachedClient!, db };
 }
 
-export function withTransaction<T>(fn: (db: DatabaseSync) => T): T {
-  const db = getDb();
-  db.exec("BEGIN IMMEDIATE");
+export async function getDb(): Promise<AppDb> {
+  const { db } = await ensureInitialized();
+  return db;
+}
+
+export async function withTransaction<T>(
+  fn: (db: AppDb) => Promise<T>,
+): Promise<T> {
+  const { client } = await ensureInitialized();
+  const tx: Transaction = await client.transaction("write");
+  const txDb = wrapExecutor(tx);
   try {
-    const result = fn(db);
-    db.exec("COMMIT");
+    const result = await fn(txDb);
+    await tx.commit();
     return result;
   } catch (err) {
-    db.exec("ROLLBACK");
+    try {
+      await tx.rollback();
+    } catch {
+      // Ignore if transaction already rolled back or closed
+    }
     throw err;
+  } finally {
+    tx.close();
   }
 }

@@ -8,8 +8,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as CreateOrderInput;
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
-    const order = createOrder({ ...body, userId });
+    const userId = await tryGetUserIdFromToken(token);
+    const order = await createOrder({ ...body, userId });
     return ok({ order }, 201);
   } catch (err) {
     return handleApiError(err);

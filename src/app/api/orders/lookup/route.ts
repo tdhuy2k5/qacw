@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const orderCode = searchParams.get("orderCode") ?? "";
     const phone = searchParams.get("phone") ?? "";
-    const order = lookupOrderPublic(orderCode, phone);
+    const order = await lookupOrderPublic(orderCode, phone);
     return ok(order);
   } catch (err) {
     return handleApiError(err);

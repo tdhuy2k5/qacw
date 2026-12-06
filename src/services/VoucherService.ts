@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
-import { getDb, withTransaction } from "@/db/database";
+import { type AppDb, getDb, withTransaction } from "@/db/database";
 import { ServiceError } from "@/lib/errors";
 import { formatVnd } from "@/lib/format";
 import { verifyAdminSession } from "@/services/AuthService";
@@ -70,18 +69,20 @@ function randomSegment(length: number): string {
   return out;
 }
 
-function generateUniqueVoucherCode(db: DatabaseSync, rawPrefix?: string): string {
+async function generateUniqueVoucherCode(
+  db: AppDb,
+  rawPrefix?: string,
+): Promise<string> {
   const cleanPrefix =
     (rawPrefix ?? "TSBC")
       .trim()
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "")
       .slice(0, 8) || "TSBC";
-  const checkStmt = db.prepare("SELECT 1 FROM vouchers WHERE code = ?");
 
   for (let i = 0; i < 16; i += 1) {
     const candidate = `${cleanPrefix}-${randomSegment(4)}-${randomSegment(4)}`;
-    if (!checkStmt.get(candidate)) {
+    if (!(await db.get("SELECT 1 FROM vouchers WHERE code = ?", candidate))) {
       return candidate;
     }
   }
@@ -140,14 +141,18 @@ function computeEligibleDiscountVnd(
   return Math.max(0, Math.min(discountVnd, subtotalVnd));
 }
 
-function getVoucherByCodeInTx(db: DatabaseSync, rawCode: string): VoucherItem {
+async function getVoucherByCodeInTx(
+  db: AppDb,
+  rawCode: string,
+): Promise<VoucherItem> {
   const code = normalizeVoucherCode(rawCode);
   if (!code) {
     throw new ServiceError("VALIDATION_ERROR", "Vui lòng nhập mã voucher.", 400);
   }
-  const row = db
-    .prepare("SELECT * FROM vouchers WHERE UPPER(code) = ?")
-    .get(code) as VoucherRow | undefined;
+  const row = await db.get<VoucherRow>(
+    "SELECT * FROM vouchers WHERE UPPER(code) = ?",
+    code,
+  );
 
   if (!row) {
     throw new ServiceError(
@@ -163,10 +168,10 @@ function getVoucherByCodeInTx(db: DatabaseSync, rawCode: string): VoucherItem {
  * Hàm sinh voucher mới (dùng 1 lần duy nhất) trong SQLite và trả về đối tượng VoucherItem.
  * Nếu không truyền `code`, hệ thống tự sinh mã ngẫu nhiên chống trùng theo `prefix` (mặc định TSBC).
  */
-export function generateVoucherInTx(
-  db: DatabaseSync,
+export async function generateVoucherInTx(
+  db: AppDb,
   input: GenerateVoucherInput,
-): VoucherItem {
+): Promise<VoucherItem> {
   const discountType: VoucherDiscountType =
     input.discountType === "PERCENT" ? "PERCENT" : "FIXED";
   const discountValue = Math.round(Number(input.discountValue));
@@ -214,7 +219,7 @@ export function generateVoucherInTx(
 
   const finalCode = input.code?.trim()
     ? normalizeVoucherCode(input.code)
-    : generateUniqueVoucherCode(db, input.prefix);
+    : await generateUniqueVoucherCode(db, input.prefix);
 
   if (!CODE_PATTERN.test(finalCode)) {
     throw new ServiceError(
@@ -224,9 +229,10 @@ export function generateVoucherInTx(
     );
   }
 
-  const dup = db
-    .prepare("SELECT 1 FROM vouchers WHERE UPPER(code) = ?")
-    .get(finalCode);
+  const dup = await db.get(
+    "SELECT 1 FROM vouchers WHERE UPPER(code) = ?",
+    finalCode,
+  );
   if (dup) {
     throw new ServiceError(
       "DUPLICATE_VOUCHER_CODE",
@@ -245,13 +251,12 @@ export function generateVoucherInTx(
   const now = new Date().toISOString();
   const id = `vch-${crypto.randomUUID().slice(0, 8)}`;
 
-  db.prepare(
+  await db.run(
     `INSERT INTO vouchers (
       id, code, title, discount_type, discount_value, max_discount_vnd, min_order_vnd,
       is_used, used_by_user_id, used_order_code, used_at, is_active, expires_at,
       note, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, ?, ?, ?, ?, ?)`,
-  ).run(
     id,
     finalCode,
     title,
@@ -266,28 +271,34 @@ export function generateVoucherInTx(
     now,
   );
 
-  const created = db
-    .prepare("SELECT * FROM vouchers WHERE id = ?")
-    .get(id) as unknown as VoucherRow;
+  const created = await db.get<VoucherRow>(
+    "SELECT * FROM vouchers WHERE id = ?",
+    id,
+  );
+  if (!created) {
+    throw new ServiceError("INTERNAL_ERROR", "Không thể đọc voucher vừa tạo.", 500);
+  }
   return mapVoucherRow(created);
 }
 
 /**
  * Hàm sinh 1 voucher mới (dùng 1 lần) và trả về đối tượng VoucherItem đã lưu trong DB.
  */
-export function generateVoucher(input: GenerateVoucherInput): VoucherItem {
+export async function generateVoucher(
+  input: GenerateVoucherInput,
+): Promise<VoucherItem> {
   return withTransaction((db) => generateVoucherInTx(db, input));
 }
 
 /**
  * Kiểm tra & tính toán số tiền giảm giá dự kiến của voucher theo tạm tính sản phẩm (không tiêu thụ voucher).
  */
-export function previewVoucher(
+export async function previewVoucher(
   code: string,
   subtotalVnd: number,
-): VoucherPreviewResult {
-  const db = getDb();
-  const voucher = getVoucherByCodeInTx(db, code);
+): Promise<VoucherPreviewResult> {
+  const db = await getDb();
+  const voucher = await getVoucherByCodeInTx(db, code);
   const cleanSubtotal = Math.max(0, Math.round(Number(subtotalVnd)));
   const discountVnd = computeEligibleDiscountVnd(voucher, cleanSubtotal);
   return {
@@ -301,37 +312,34 @@ export function previewVoucher(
 /**
  * Đánh dấu sử dụng voucher nguyên tử trong transaction (bảo đảm mỗi voucher chỉ dùng đúng 1 lần).
  */
-export function redeemVoucherInTx(
-  db: DatabaseSync,
+export async function redeemVoucherInTx(
+  db: AppDb,
   params: {
     code: string;
     subtotalVnd: number;
     userId?: string | null;
     orderCode: string;
   },
-): { voucher: VoucherItem; discountVnd: number } {
-  const voucher = getVoucherByCodeInTx(db, params.code);
+): Promise<{ voucher: VoucherItem; discountVnd: number }> {
+  const voucher = await getVoucherByCodeInTx(db, params.code);
   const cleanSubtotal = Math.max(0, Math.round(Number(params.subtotalVnd)));
   const discountVnd = computeEligibleDiscountVnd(voucher, cleanSubtotal);
   const now = new Date().toISOString();
 
-  const updateRes = db
-    .prepare(
-      `UPDATE vouchers
-       SET is_used = 1,
-           used_by_user_id = ?,
-           used_order_code = ?,
-           used_at = ?,
-           updated_at = ?
-       WHERE id = ? AND is_used = 0 AND is_active = 1`,
-    )
-    .run(
-      params.userId ?? null,
-      params.orderCode,
-      now,
-      now,
-      voucher.id,
-    );
+  const updateRes = await db.run(
+    `UPDATE vouchers
+     SET is_used = 1,
+         used_by_user_id = ?,
+         used_order_code = ?,
+         used_at = ?,
+         updated_at = ?
+     WHERE id = ? AND is_used = 0 AND is_active = 1`,
+    params.userId ?? null,
+    params.orderCode,
+    now,
+    now,
+    voucher.id,
+  );
 
   if (updateRes.changes !== 1) {
     throw new ServiceError(
@@ -341,9 +349,13 @@ export function redeemVoucherInTx(
     );
   }
 
-  const updated = db
-    .prepare("SELECT * FROM vouchers WHERE id = ?")
-    .get(voucher.id) as unknown as VoucherRow;
+  const updated = await db.get<VoucherRow>(
+    "SELECT * FROM vouchers WHERE id = ?",
+    voucher.id,
+  );
+  if (!updated) {
+    throw new ServiceError("VOUCHER_NOT_FOUND", "Không tìm thấy voucher.", 404);
+  }
 
   return {
     voucher: mapVoucherRow(updated),
@@ -351,10 +363,10 @@ export function redeemVoucherInTx(
   };
 }
 
-export function listAdminVouchers(
+export async function listAdminVouchers(
   adminToken: string,
   params?: { query?: string; status?: string },
-): {
+): Promise<{
   items: VoucherItem[];
   stats: {
     total: number;
@@ -362,14 +374,14 @@ export function listAdminVouchers(
     used: number;
     inactive: number;
   };
-} {
-  verifyAdminSession(adminToken);
-  const db = getDb();
+}> {
+  await verifyAdminSession(adminToken);
+  const db = await getDb();
   const nowIso = new Date().toISOString();
 
-  const allRows = db
-    .prepare("SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC")
-    .all() as unknown as VoucherRow[];
+  const allRows = await db.all<VoucherRow>(
+    "SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC",
+  );
 
   const allItems = allRows.map(mapVoucherRow);
   const isExpired = (v: VoucherItem) =>
@@ -400,29 +412,30 @@ export function listAdminVouchers(
   return { items: filtered, stats };
 }
 
-export function createAdminVoucher(
+export async function createAdminVoucher(
   adminToken: string,
   input: GenerateVoucherInput,
-): VoucherItem {
-  verifyAdminSession(adminToken);
+): Promise<VoucherItem> {
+  await verifyAdminSession(adminToken);
   return generateVoucher(input);
 }
 
-export function updateAdminVoucher(
+export async function updateAdminVoucher(
   adminToken: string,
   voucherId: string,
   patch: { isActive?: boolean; note?: string; expiresAt?: string | null },
-): VoucherItem {
-  verifyAdminSession(adminToken);
+): Promise<VoucherItem> {
+  await verifyAdminSession(adminToken);
   const cleanId = voucherId?.trim();
   if (!cleanId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu ID voucher cần cập nhật.", 400);
   }
 
-  return withTransaction((db) => {
-    const existing = db
-      .prepare("SELECT * FROM vouchers WHERE id = ?")
-      .get(cleanId) as VoucherRow | undefined;
+  return withTransaction(async (db) => {
+    const existing = await db.get<VoucherRow>(
+      "SELECT * FROM vouchers WHERE id = ?",
+      cleanId,
+    );
     if (!existing) {
       throw new ServiceError("VOUCHER_NOT_FOUND", "Không tìm thấy voucher.", 404);
     }
@@ -451,31 +464,41 @@ export function updateAdminVoucher(
     }
 
     const now = new Date().toISOString();
-    db.prepare(
+    await db.run(
       "UPDATE vouchers SET is_active = ?, note = ?, expires_at = ?, updated_at = ? WHERE id = ?",
-    ).run(nextActive, nextNote, nextExpires, now, existing.id);
+      nextActive,
+      nextNote,
+      nextExpires,
+      now,
+      existing.id,
+    );
 
-    const updated = db
-      .prepare("SELECT * FROM vouchers WHERE id = ?")
-      .get(existing.id) as unknown as VoucherRow;
+    const updated = await db.get<VoucherRow>(
+      "SELECT * FROM vouchers WHERE id = ?",
+      existing.id,
+    );
+    if (!updated) {
+      throw new ServiceError("VOUCHER_NOT_FOUND", "Không tìm thấy voucher.", 404);
+    }
     return mapVoucherRow(updated);
   });
 }
 
-export function deleteAdminVoucher(
+export async function deleteAdminVoucher(
   adminToken: string,
   voucherId: string,
-): { deletedId: string; code: string } {
-  verifyAdminSession(adminToken);
+): Promise<{ deletedId: string; code: string }> {
+  await verifyAdminSession(adminToken);
   const cleanId = voucherId?.trim();
   if (!cleanId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu ID voucher cần xóa.", 400);
   }
 
-  return withTransaction((db) => {
-    const existing = db
-      .prepare("SELECT * FROM vouchers WHERE id = ?")
-      .get(cleanId) as VoucherRow | undefined;
+  return withTransaction(async (db) => {
+    const existing = await db.get<VoucherRow>(
+      "SELECT * FROM vouchers WHERE id = ?",
+      cleanId,
+    );
     if (!existing) {
       throw new ServiceError("VOUCHER_NOT_FOUND", "Không tìm thấy voucher.", 404);
     }
@@ -487,7 +510,7 @@ export function deleteAdminVoucher(
       );
     }
 
-    db.prepare("DELETE FROM vouchers WHERE id = ?").run(existing.id);
+    await db.run("DELETE FROM vouchers WHERE id = ?", existing.id);
     return { deletedId: existing.id, code: existing.code };
   });
 }

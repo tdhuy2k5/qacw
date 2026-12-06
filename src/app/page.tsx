@@ -41,7 +41,7 @@ export default async function HomePage({
 }) {
   const sp = await searchParams;
   const activeCategory = sp.category ?? "all";
-  const initialProducts = listProducts({ category: activeCategory });
+  const initialProducts = await listProducts({ category: activeCategory });
 
   return (
     <>

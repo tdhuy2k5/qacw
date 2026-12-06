@@ -24,7 +24,7 @@ export async function POST(
       );
     }
 
-    const rule = manageRecurringRule(id, body.action);
+    const rule = await manageRecurringRule(id, body.action);
     return ok({ rule });
   } catch (err) {
     return handleApiError(err);

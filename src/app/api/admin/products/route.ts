@@ -10,7 +10,7 @@ import type { UpsertProductInput } from "@/types/domain";
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const items = listAdminProducts(token);
+    const items = await listAdminProducts(token);
     return ok({ items });
   } catch (err) {
     return handleApiError(err);
@@ -33,7 +33,7 @@ export async function DELETE(request: NextRequest) {
     const token = await getAdminTokenFromCookies();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id") ?? "";
-    const result = deleteAdminProduct(token, id);
+    const result = await deleteAdminProduct(token, id);
     return ok(result);
   } catch (err) {
     return handleApiError(err);

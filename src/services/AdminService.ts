@@ -274,42 +274,40 @@ function mapOrderRow(row: OrderRow): OrderSummary {
   };
 }
 
-export function getDashboardKpis(adminToken: string): AdminKpis {
-  verifyAdminSession(adminToken);
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT
-        COUNT(*) as totalOrders,
-        SUM(CASE WHEN channel = 'Web' THEN 1 ELSE 0 END) as webOrders,
-        SUM(CASE WHEN channel = 'Zalo' THEN 1 ELSE 0 END) as zaloOrders,
-        SUM(CASE WHEN channel = 'AI MCP' THEN 1 ELSE 0 END) as aiOrders,
-        COALESCE(SUM(CASE WHEN order_status != 'cancelled' THEN total_vnd ELSE 0 END), 0) as totalRevenueVnd
-      FROM orders`,
-    )
-    .get() as {
+export async function getDashboardKpis(adminToken: string): Promise<AdminKpis> {
+  await verifyAdminSession(adminToken);
+  const db = await getDb();
+  const row = await db.get<{
     totalOrders: number;
     webOrders: number | null;
     zaloOrders: number | null;
     aiOrders: number | null;
     totalRevenueVnd: number | null;
-  };
+  }>(
+    `SELECT
+      COUNT(*) as totalOrders,
+      SUM(CASE WHEN channel = 'Web' THEN 1 ELSE 0 END) as webOrders,
+      SUM(CASE WHEN channel = 'Zalo' THEN 1 ELSE 0 END) as zaloOrders,
+      SUM(CASE WHEN channel = 'AI MCP' THEN 1 ELSE 0 END) as aiOrders,
+      COALESCE(SUM(CASE WHEN order_status != 'cancelled' THEN total_vnd ELSE 0 END), 0) as totalRevenueVnd
+    FROM orders`,
+  );
 
   return {
-    totalOrders: row.totalOrders ?? 0,
-    webOrders: row.webOrders ?? 0,
-    zaloOrders: row.zaloOrders ?? 0,
-    aiOrders: row.aiOrders ?? 0,
-    totalRevenueVnd: row.totalRevenueVnd ?? 0,
+    totalOrders: row?.totalOrders ?? 0,
+    webOrders: row?.webOrders ?? 0,
+    zaloOrders: row?.zaloOrders ?? 0,
+    aiOrders: row?.aiOrders ?? 0,
+    totalRevenueVnd: row?.totalRevenueVnd ?? 0,
   };
 }
 
-export function listAdminOrders(
+export async function listAdminOrders(
   adminToken: string,
   params?: { query?: string; status?: string; page?: number; pageSize?: number },
-): PaginatedOrders {
-  verifyAdminSession(adminToken);
-  const db = getDb();
+): Promise<PaginatedOrders> {
+  await verifyAdminSession(adminToken);
+  const db = await getDb();
 
   const clauses: string[] = ["1=1"];
   const args: Array<string | number> = [];
@@ -330,21 +328,23 @@ export function listAdminOrders(
   }
 
   const whereSql = clauses.join(" AND ");
-  const totalRow = db
-    .prepare(`SELECT COUNT(*) as cnt FROM orders WHERE ${whereSql}`)
-    .get(...args) as { cnt: number };
+  const totalRow = await db.get<{ cnt: number }>(
+    `SELECT COUNT(*) as cnt FROM orders WHERE ${whereSql}`,
+    ...args,
+  );
 
   const pageSize = Math.min(Math.max(Number(params?.pageSize || 10), 1), 50);
-  const total = totalRow.cnt;
+  const total = totalRow?.cnt ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(Math.max(Number(params?.page || 1), 1), totalPages);
   const offset = (page - 1) * pageSize;
 
-  const rows = db
-    .prepare(
-      `SELECT * FROM orders WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-    )
-    .all(...args, pageSize, offset) as unknown as OrderRow[];
+  const rows = await db.all<OrderRow>(
+    `SELECT * FROM orders WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    ...args,
+    pageSize,
+    offset,
+  );
 
   return {
     items: rows.map(mapOrderRow),
@@ -355,11 +355,11 @@ export function listAdminOrders(
   };
 }
 
-export function updateOrderStatus(
+export async function updateOrderStatus(
   adminToken: string,
   input: { orderId: string; orderStatus: OrderStatus; paymentStatus?: PaymentStatus },
-): OrderSummary {
-  verifyAdminSession(adminToken);
+): Promise<OrderSummary> {
+  await verifyAdminSession(adminToken);
 
   const validOrderStatuses: OrderStatus[] = [
     "new",
@@ -380,10 +380,12 @@ export function updateOrderStatus(
     throw new ServiceError("VALIDATION_ERROR", "Trạng thái thanh toán không hợp lệ.", 400);
   }
 
-  const db = getDb();
-  const existing = db
-    .prepare("SELECT * FROM orders WHERE id = ? OR order_code = ?")
-    .get(input.orderId, input.orderId) as unknown as OrderRow | undefined;
+  const db = await getDb();
+  const existing = await db.get<OrderRow>(
+    "SELECT * FROM orders WHERE id = ? OR order_code = ?",
+    input.orderId,
+    input.orderId,
+  );
 
   if (!existing) {
     throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
@@ -392,29 +394,39 @@ export function updateOrderStatus(
   const nextPayment = input.paymentStatus ?? existing.payment_status;
   const now = new Date().toISOString();
 
-  db.prepare(
+  await db.run(
     "UPDATE orders SET order_status = ?, payment_status = ?, updated_at = ? WHERE id = ?",
-  ).run(input.orderStatus, nextPayment, now, existing.id);
+    input.orderStatus,
+    nextPayment,
+    now,
+    existing.id,
+  );
 
-  const updated = db
-    .prepare("SELECT * FROM orders WHERE id = ?")
-    .get(existing.id) as unknown as OrderRow;
+  const updated = await db.get<OrderRow>(
+    "SELECT * FROM orders WHERE id = ?",
+    existing.id,
+  );
+  if (!updated) {
+    throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
+  }
 
   return mapOrderRow(updated);
 }
 
-export function exportOrdersCsv(adminToken: string, status?: string): string {
-  verifyAdminSession(adminToken);
-  const db = getDb();
+export async function exportOrdersCsv(
+  adminToken: string,
+  status?: string,
+): Promise<string> {
+  await verifyAdminSession(adminToken);
+  const db = await getDb();
 
   const hasStatus = status && status !== "all";
-  const rows = (
-    hasStatus
-      ? db
-          .prepare("SELECT * FROM orders WHERE order_status = ? ORDER BY created_at DESC")
-          .all(status)
-      : db.prepare("SELECT * FROM orders ORDER BY created_at DESC").all()
-  ) as unknown as OrderRow[];
+  const rows = hasStatus
+    ? await db.all<OrderRow>(
+        "SELECT * FROM orders WHERE order_status = ? ORDER BY created_at DESC",
+        status!,
+      )
+    : await db.all<OrderRow>("SELECT * FROM orders ORDER BY created_at DESC");
 
   const escapeCsv = (val: string | number): string => {
     const str = String(val ?? "");
@@ -462,17 +474,12 @@ export function exportOrdersCsv(adminToken: string, status?: string): string {
   return `\uFEFF${lines.join("\n")}`;
 }
 
-export function listAdminProducts(adminToken: string): ProductSummary[] {
-  verifyAdminSession(adminToken);
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT id, slug, name, latin_name, category, price_vnd, original_price_vnd,
-              weight_label, short_desc, primary_image, has_video, video_title,
-              video_url, stock, is_active
-       FROM products ORDER BY created_at ASC`,
-    )
-    .all() as unknown as Array<{
+export async function listAdminProducts(
+  adminToken: string,
+): Promise<ProductSummary[]> {
+  await verifyAdminSession(adminToken);
+  const db = await getDb();
+  const rows = await db.all<{
     id: string;
     slug: string;
     name: string;
@@ -488,7 +495,12 @@ export function listAdminProducts(adminToken: string): ProductSummary[] {
     video_url: string | null;
     stock: number;
     is_active: number;
-  }>;
+  }>(
+    `SELECT id, slug, name, latin_name, category, price_vnd, original_price_vnd,
+            weight_label, short_desc, primary_image, has_video, video_title,
+            video_url, stock, is_active
+     FROM products ORDER BY created_at ASC`,
+  );
 
   return rows.map((row) => ({
     id: row.id,
@@ -516,7 +528,7 @@ export async function upsertAdminProduct(
   product: ProductSummary;
   ragSync: { synced: boolean; error?: string };
 }> {
-  verifyAdminSession(adminToken);
+  await verifyAdminSession(adminToken);
 
   const name = input.name?.trim() ?? "";
   const slug = input.slug?.trim() ?? "";
@@ -533,24 +545,24 @@ export async function upsertAdminProduct(
       ? Math.round(Number(input.originalPriceVnd))
       : null;
 
-  const db = getDb();
+  const db = await getDb();
   const now = new Date().toISOString();
   const existing = input.id
-    ? (db.prepare("SELECT id, primary_image FROM products WHERE id = ?").get(input.id) as
-        | { id: string; primary_image: string }
-        | undefined)
+    ? await db.get<{ id: string; primary_image: string }>(
+        "SELECT id, primary_image FROM products WHERE id = ?",
+        input.id,
+      )
     : undefined;
 
   let targetId = existing?.id;
 
   if (existing) {
-    db.prepare(
+    await db.run(
       `UPDATE products SET
         slug = ?, name = ?, latin_name = ?, category = ?, price_vnd = ?,
         original_price_vnd = ?, weight_label = ?, short_desc = ?,
         primary_image = ?, stock = ?, has_video = ?, is_active = ?, updated_at = ?
        WHERE id = ?`,
-    ).run(
       slug,
       name,
       input.latinName?.trim() || "NULLH2O",
@@ -571,14 +583,13 @@ export async function upsertAdminProduct(
     const defaultImg =
       input.primaryImage?.trim() || "/images/products/pad-meo-den.jpg";
 
-    db.prepare(
+    await db.run(
       `INSERT INTO products (
         id, slug, name, latin_name, category, price_vnd, original_price_vnd,
         weight_label, short_desc, primary_image, gallery_json, specs_json,
         details_json, faqs_json, related_slugs_json, has_video, video_title,
         video_url, stock, is_active, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', '[]', '[]', ?, NULL, NULL, ?, ?, ?, ?)`,
-    ).run(
       targetId,
       slug,
       name,
@@ -609,57 +620,59 @@ export async function upsertAdminProduct(
     };
   }
 
-  const saved = listAdminProducts(adminToken).find((p) => p.id === targetId);
+  const saved = (await listAdminProducts(adminToken)).find(
+    (p) => p.id === targetId,
+  );
   if (!saved) {
     throw new ServiceError("DB_ERROR", "Không thể đọc lại sản phẩm sau khi lưu.", 500);
   }
   return { product: saved, ragSync };
 }
 
-export function deleteAdminProduct(
+export async function deleteAdminProduct(
   adminToken: string,
   productId: string,
-): { mode: "hard_deleted" | "archived"; removedEmbeddingRows: number } {
-  verifyAdminSession(adminToken, true);
+): Promise<{ mode: "hard_deleted" | "archived"; removedEmbeddingRows: number }> {
+  await verifyAdminSession(adminToken, true);
   if (!productId) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu ID sản phẩm cần xóa.", 400);
   }
 
-  const db = getDb();
-  const refRow = db
-    .prepare("SELECT COUNT(*) as cnt FROM order_items WHERE product_id = ?")
-    .get(productId) as { cnt: number };
+  const db = await getDb();
+  const refRow = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM order_items WHERE product_id = ?",
+    productId,
+  );
 
-  if (refRow.cnt > 0) {
+  if ((refRow?.cnt ?? 0) > 0) {
     // Has historical orders: archive product & explicitly delete its embedding
-    db.prepare("UPDATE products SET is_active = 0, updated_at = ? WHERE id = ?").run(
+    await db.run(
+      "UPDATE products SET is_active = 0, updated_at = ? WHERE id = ?",
       new Date().toISOString(),
       productId,
     );
-    const removed = removeProductEmbedding(productId);
+    const removed = await removeProductEmbedding(productId);
     return { mode: "archived", removedEmbeddingRows: removed };
   }
 
   // No historical orders: hard delete triggers ON DELETE CASCADE on product_embeddings
-  const preCount = db
-    .prepare("SELECT COUNT(*) as cnt FROM product_embeddings WHERE product_id = ?")
-    .get(productId) as { cnt: number };
-  const del = db.prepare("DELETE FROM products WHERE id = ?").run(productId);
+  const preCount = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM product_embeddings WHERE product_id = ?",
+    productId,
+  );
+  const del = await db.run("DELETE FROM products WHERE id = ?", productId);
   if (del.changes === 0) {
     throw new ServiceError("PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm để xóa.", 404);
   }
-  return { mode: "hard_deleted", removedEmbeddingRows: preCount.cnt };
+  return { mode: "hard_deleted", removedEmbeddingRows: preCount?.cnt ?? 0 };
 }
 
-export function listAdminUsers(adminToken: string): AdminUserItem[] {
-  verifyAdminSession(adminToken, true);
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT id, username, email, display_name, role, phone, shipping_address, is_active, created_at, updated_at
-       FROM users ORDER BY created_at ASC`,
-    )
-    .all() as unknown as Array<{
+export async function listAdminUsers(
+  adminToken: string,
+): Promise<AdminUserItem[]> {
+  await verifyAdminSession(adminToken, true);
+  const db = await getDb();
+  const rows = await db.all<{
     id: string;
     username: string;
     email: string;
@@ -670,7 +683,10 @@ export function listAdminUsers(adminToken: string): AdminUserItem[] {
     is_active: number;
     created_at: string;
     updated_at: string;
-  }>;
+  }>(
+    `SELECT id, username, email, display_name, role, phone, shipping_address, is_active, created_at, updated_at
+     FROM users ORDER BY created_at ASC`,
+  );
 
   return rows.map((u) => ({
     id: u.id,
@@ -686,7 +702,7 @@ export function listAdminUsers(adminToken: string): AdminUserItem[] {
   }));
 }
 
-export function upsertAdminUser(
+export async function upsertAdminUser(
   adminToken: string,
   input: {
     id?: string;
@@ -696,8 +712,8 @@ export function upsertAdminUser(
     password?: string;
     isActive: boolean;
   },
-): AdminUserItem {
-  verifyAdminSession(adminToken, true);
+): Promise<AdminUserItem> {
+  await verifyAdminSession(adminToken, true);
 
   const username = input.username?.trim().toLowerCase() ?? "";
   const displayName = input.displayName?.trim() ?? "";
@@ -716,22 +732,22 @@ export function upsertAdminUser(
     );
   }
 
-  const db = getDb();
+  const db = await getDb();
   const now = new Date().toISOString();
 
   if (input.id) {
-    const existing = db
-      .prepare("SELECT id FROM users WHERE id = ?")
-      .get(input.id) as { id: string } | undefined;
+    const existing = await db.get<{ id: string }>(
+      "SELECT id FROM users WHERE id = ?",
+      input.id,
+    );
     if (!existing) {
       throw new ServiceError("USER_NOT_FOUND", "Không tìm thấy tài khoản.", 404);
     }
 
     if (input.password && input.password.trim().length >= 4) {
-      db.prepare(
+      await db.run(
         `UPDATE users SET username = ?, display_name = ?, role = ?, password_hash = ?, is_active = ?, updated_at = ?
          WHERE id = ?`,
-      ).run(
         username,
         displayName,
         role,
@@ -741,13 +757,21 @@ export function upsertAdminUser(
         existing.id,
       );
     } else {
-      db.prepare(
+      await db.run(
         `UPDATE users SET username = ?, display_name = ?, role = ?, is_active = ?, updated_at = ?
          WHERE id = ?`,
-      ).run(username, displayName, role, input.isActive ? 1 : 0, now, existing.id);
+        username,
+        displayName,
+        role,
+        input.isActive ? 1 : 0,
+        now,
+        existing.id,
+      );
     }
 
-    const updated = listAdminUsers(adminToken).find((u) => u.id === existing.id);
+    const updated = (await listAdminUsers(adminToken)).find(
+      (u) => u.id === existing.id,
+    );
     if (!updated) throw new ServiceError("DB_ERROR", "Không thể đọc lại user.", 500);
     return updated;
   }
@@ -760,18 +784,18 @@ export function upsertAdminUser(
     );
   }
 
-  const dup = db
-    .prepare("SELECT id FROM users WHERE LOWER(username) = ?")
-    .get(username) as { id: string } | undefined;
+  const dup = await db.get<{ id: string }>(
+    "SELECT id FROM users WHERE LOWER(username) = ?",
+    username,
+  );
   if (dup) {
     throw new ServiceError("DUPLICATE_USER", "Tên đăng nhập đã tồn tại.", 409);
   }
 
   const newId = `usr-${crypto.randomUUID().slice(0, 8)}`;
-  db.prepare(
+  await db.run(
     `INSERT INTO users (id, username, password_hash, display_name, role, is_active, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
     newId,
     username,
     hashPassword(input.password.trim()),
@@ -782,27 +806,29 @@ export function upsertAdminUser(
     now,
   );
 
-  const created = listAdminUsers(adminToken).find((u) => u.id === newId);
+  const created = (await listAdminUsers(adminToken)).find(
+    (u) => u.id === newId,
+  );
   if (!created) throw new ServiceError("DB_ERROR", "Không thể tạo user.", 500);
   return created;
 }
 
-export function getMcpConsoleStatus(adminToken: string): McpConsoleStatus {
-  verifyAdminSession(adminToken);
-  const db = getDb();
-  const logs = db
-    .prepare(
-      `SELECT id, tool_name, request_summary, response_status, duration_ms, created_at
-       FROM mcp_logs ORDER BY created_at DESC LIMIT 20`,
-    )
-    .all() as unknown as Array<{
+export async function getMcpConsoleStatus(
+  adminToken: string,
+): Promise<McpConsoleStatus> {
+  await verifyAdminSession(adminToken);
+  const db = await getDb();
+  const logs = await db.all<{
     id: string;
     tool_name: string;
     request_summary: string;
     response_status: "OK" | "ERROR";
     duration_ms: number;
     created_at: string;
-  }>;
+  }>(
+    `SELECT id, tool_name, request_summary, response_status, duration_ms, created_at
+     FROM mcp_logs ORDER BY created_at DESC LIMIT 20`,
+  );
 
   const recentLogs: McpLogItem[] = logs.map((l) => ({
     id: l.id,
@@ -818,6 +844,6 @@ export function getMcpConsoleStatus(adminToken: string): McpConsoleStatus {
     protocol: "JSON-RPC 2.0 (Model Context Protocol)",
     tools: MCP_TOOLS_CATALOG,
     recentLogs,
-    ragStatus: getRagIndexStatus(),
+    ragStatus: await getRagIndexStatus(),
   };
 }

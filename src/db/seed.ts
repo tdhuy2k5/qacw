@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDb } from "@/db/database";
 import { hashPassword } from "@/lib/password";
 import type { ProductCategory } from "@/types/domain";
 
@@ -445,17 +445,16 @@ const SEED_PRODUCTS: SeedProduct[] = [
   },
 ];
 
-function ensureUsersSeeded(db: DatabaseSync): void {
+async function ensureUsersSeeded(db: AppDb): Promise<void> {
   const now = new Date().toISOString();
-  const userCount = db.prepare("SELECT COUNT(*) as cnt FROM users").get() as {
-    cnt: number;
-  };
-  if (userCount.cnt === 0) {
-    const insertUser = db.prepare(`
+  const userCount = await db.get<{ cnt: number }>("SELECT COUNT(*) as cnt FROM users");
+  if ((userCount?.cnt ?? 0) === 0) {
+    const insertSql = `
       INSERT INTO users (id, username, password_hash, display_name, role, is_active, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-    `);
-    insertUser.run(
+    `;
+    await db.run(
+      insertSql,
       "usr-admin-1",
       "admin",
       hashPassword("admin@123"),
@@ -464,7 +463,8 @@ function ensureUsersSeeded(db: DatabaseSync): void {
       now,
       now,
     );
-    insertUser.run(
+    await db.run(
+      insertSql,
       "usr-staff-1",
       "duocsi",
       hashPassword("duocsi@123"),
@@ -476,8 +476,15 @@ function ensureUsersSeeded(db: DatabaseSync): void {
   }
 }
 
-function ensureAgentCommerceSeeded(db: DatabaseSync): void {
+async function ensureAgentCommerceSeeded(db: AppDb): Promise<void> {
   const now = new Date().toISOString();
+
+  const existingOffers = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM agent_offers",
+  );
+  if ((existingOffers?.cnt ?? 0) > 0) {
+    return;
+  }
 
   const shops = [
     {
@@ -532,13 +539,14 @@ function ensureAgentCommerceSeeded(db: DatabaseSync): void {
     },
   ];
 
-  const insertShop = db.prepare(`
+  const insertShopSql = `
     INSERT OR IGNORE INTO agent_shops (
       id, name, rating, on_time_rate, trust_score, verified, base_shipping_fee_vnd, location
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  `;
   for (const s of shops) {
-    insertShop.run(
+    await db.run(
+      insertShopSql,
       s.id,
       s.name,
       s.rating,
@@ -550,27 +558,25 @@ function ensureAgentCommerceSeeded(db: DatabaseSync): void {
     );
   }
 
-  const allProducts = db
-    .prepare("SELECT id, name, category, price_vnd, stock FROM products WHERE is_active = 1")
-    .all() as Array<{
+  const allProducts = await db.all<{
     id: string;
     name: string;
     category: string;
     price_vnd: number;
     stock: number;
-  }>;
+  }>("SELECT id, name, category, price_vnd, stock FROM products WHERE is_active = 1");
 
-  const insertOffer = db.prepare(`
+  const insertOfferSql = `
     INSERT OR IGNORE INTO agent_offers (
       id, product_id, shop_id, price_vnd, shipping_fee_vnd, stock, delivery_days, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  `;
 
-  const insertReview = db.prepare(`
+  const insertReviewSql = `
     INSERT OR IGNORE INTO agent_reviews (
       id, product_id, shop_id, author, rating, comment, verified_purchase, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-  `);
+  `;
 
   const reviewAuthors = [
     "Bạn Nguyễn Minh Anh",
@@ -580,7 +586,8 @@ function ensureAgentCommerceSeeded(db: DatabaseSync): void {
     "Chị Đặng Thu Hà",
   ];
 
-  allProducts.forEach((p, idx) => {
+  for (let idx = 0; idx < allProducts.length; idx += 1) {
+    const p = allProducts[idx]!;
     const basePrice = Math.max(10000, Number(p.price_vnd));
     const baseStock = Math.max(4, Number(p.stock));
     const offerTemplates = [
@@ -614,13 +621,15 @@ function ensureAgentCommerceSeeded(db: DatabaseSync): void {
       },
     ];
 
-    offerTemplates.forEach((tpl, oIdx) => {
+    for (let oIdx = 0; oIdx < offerTemplates.length; oIdx += 1) {
+      const tpl = offerTemplates[oIdx]!;
       const offerId = `off-${p.id}-${oIdx + 1}`;
       const priceVnd = Math.max(
         5000,
         Math.round((basePrice * tpl.priceMult) / 1000) * 1000,
       );
-      insertOffer.run(
+      await db.run(
+        insertOfferSql,
         offerId,
         p.id,
         tpl.shop.id,
@@ -630,7 +639,7 @@ function ensureAgentCommerceSeeded(db: DatabaseSync): void {
         tpl.days,
         now,
       );
-    });
+    }
 
     const sampleComments = [
       `${p.name} in màu sắc nét, vải mịn di chuột rất mượt, bo viền chắc chắn không bị xù.`,
@@ -639,49 +648,50 @@ function ensureAgentCommerceSeeded(db: DatabaseSync): void {
       `Hàng chính hãng ${shops[0].name} cực kỳ ưng ý, đặt trên bàn làm việc nhìn xinh hơn hẳn.`,
     ];
 
-    sampleComments.forEach((comment, rIdx) => {
-      const shop = offerTemplates[rIdx % offerTemplates.length].shop;
+    for (let rIdx = 0; rIdx < sampleComments.length; rIdx += 1) {
+      const comment = sampleComments[rIdx]!;
+      const shop = offerTemplates[rIdx % offerTemplates.length]!.shop;
       const rating = rIdx === 3 && shop.rating < 4.4 ? 4 : 5;
-      insertReview.run(
+      await db.run(
+        insertReviewSql,
         `rev-${p.id}-${rIdx + 1}`,
         p.id,
         shop.id,
-        reviewAuthors[(idx + rIdx) % reviewAuthors.length],
+        reviewAuthors[(idx + rIdx) % reviewAuthors.length]!,
         rating,
         comment,
         now,
       );
-    });
-  });
+    }
+  }
 
-  db.prepare(`
-    INSERT OR IGNORE INTO agent_wallets (user_id, balance_vnd, updated_at)
-    VALUES ('usr-guest-agent', 10000000, ?)
-  `).run(now);
-
-  db.prepare(`
-    INSERT OR IGNORE INTO agent_credit_transactions (
-      id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
-    ) VALUES ('txn-seed-guest-1', 'usr-guest-agent', 10000000, 'TOPUP', 10000000, NULL, 'Số dư Credit khởi tạo cho Agent Commerce', ?)
-  `).run(now);
-}
-
-function ensureVouchersSeeded(db: DatabaseSync): void {
-  const countRow = db
-    .prepare("SELECT COUNT(*) as cnt FROM vouchers")
-    .get() as { cnt: number };
-  if (countRow.cnt > 0) return;
-
-  const now = new Date().toISOString();
-  const insertVoucher = db.prepare(
-    `INSERT OR IGNORE INTO vouchers (
-      id, code, title, discount_type, discount_value, max_discount_vnd, min_order_vnd,
-      is_used, used_by_user_id, used_order_code, used_at, is_active, expires_at,
-      note, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, 1, NULL, ?, ?, ?)`,
+  await db.run(
+    `INSERT OR IGNORE INTO agent_wallets (user_id, balance_vnd, updated_at)
+     VALUES ('usr-guest-agent', 10000000, ?)`,
+    now,
   );
 
-  insertVoucher.run(
+  await db.run(
+    `INSERT OR IGNORE INTO agent_credit_transactions (
+       id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
+     ) VALUES ('txn-seed-guest-1', 'usr-guest-agent', 10000000, 'TOPUP', 10000000, NULL, 'Số dư Credit khởi tạo cho Agent Commerce', ?)`,
+    now,
+  );
+}
+
+async function ensureVouchersSeeded(db: AppDb): Promise<void> {
+  const countRow = await db.get<{ cnt: number }>("SELECT COUNT(*) as cnt FROM vouchers");
+  if ((countRow?.cnt ?? 0) > 0) return;
+
+  const now = new Date().toISOString();
+  const insertVoucherSql = `INSERT OR IGNORE INTO vouchers (
+    id, code, title, discount_type, discount_value, max_discount_vnd, min_order_vnd,
+    is_used, used_by_user_id, used_order_code, used_at, is_active, expires_at,
+    note, created_at, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, 1, NULL, ?, ?, ?)`;
+
+  await db.run(
+    insertVoucherSql,
     "vch-seed-15k",
     "NULLH2O-15K",
     "Ưu đãi Pad 26x21 — Giảm 15.000 đ",
@@ -694,7 +704,8 @@ function ensureVouchersSeeded(db: DatabaseSync): void {
     now,
   );
 
-  insertVoucher.run(
+  await db.run(
+    insertVoucherSql,
     "vch-seed-100k",
     "TSBC-CHAOMUNG-100K",
     "Ưu đãi Đơn Lớn — Giảm 100.000 đ",
@@ -707,7 +718,8 @@ function ensureVouchersSeeded(db: DatabaseSync): void {
     now,
   );
 
-  insertVoucher.run(
+  await db.run(
+    insertVoucherSql,
     "vch-seed-15pct",
     "TSBC-VIP15",
     "Ưu đãi Deskmat & Pro — Giảm 15% (tối đa 60.000 đ)",
@@ -721,62 +733,68 @@ function ensureVouchersSeeded(db: DatabaseSync): void {
   );
 }
 
-export function seedDatabase(db: DatabaseSync): void {
+export async function seedDatabase(db: AppDb): Promise<void> {
   const now = new Date().toISOString();
 
-  const insertProduct = db.prepare(`
-    INSERT OR IGNORE INTO products (
-      id, slug, name, latin_name, category, price_vnd, original_price_vnd,
-      weight_label, short_desc, primary_image, gallery_json, specs_json,
-      details_json, faqs_json, related_slugs_json, has_video, video_title,
-      video_url, stock, is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-  `);
+  const existingProducts = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM products",
+  );
+  if ((existingProducts?.cnt ?? 0) === 0) {
+    const insertProductSql = `
+      INSERT OR IGNORE INTO products (
+        id, slug, name, latin_name, category, price_vnd, original_price_vnd,
+        weight_label, short_desc, primary_image, gallery_json, specs_json,
+        details_json, faqs_json, related_slugs_json, has_video, video_title,
+        video_url, stock, is_active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `;
 
-  for (const p of SEED_PRODUCTS) {
-    insertProduct.run(
-      p.id,
-      p.slug,
-      p.name,
-      p.latinName,
-      p.category,
-      p.priceVnd,
-      p.originalPriceVnd,
-      p.weightLabel,
-      p.shortDesc,
-      p.primaryImage,
-      JSON.stringify(p.galleryImages),
-      JSON.stringify(p.specs),
-      JSON.stringify(p.details),
-      JSON.stringify(p.faqs),
-      JSON.stringify(p.relatedSlugs),
-      p.hasVideo,
-      p.videoTitle,
-      p.videoUrl,
-      p.stock,
-      now,
-      now,
-    );
+    for (const p of SEED_PRODUCTS) {
+      await db.run(
+        insertProductSql,
+        p.id,
+        p.slug,
+        p.name,
+        p.latinName,
+        p.category,
+        p.priceVnd,
+        p.originalPriceVnd,
+        p.weightLabel,
+        p.shortDesc,
+        p.primaryImage,
+        JSON.stringify(p.galleryImages),
+        JSON.stringify(p.specs),
+        JSON.stringify(p.details),
+        JSON.stringify(p.faqs),
+        JSON.stringify(p.relatedSlugs),
+        p.hasVideo,
+        p.videoTitle,
+        p.videoUrl,
+        p.stock,
+        now,
+        now,
+      );
+    }
   }
 
-  const existingOrders = db
-    .prepare("SELECT COUNT(*) as cnt FROM orders")
-    .get() as { cnt: number };
+  const existingOrders = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM orders",
+  );
 
-  if (existingOrders.cnt === 0) {
-    const insertOrder = db.prepare(`
+  if ((existingOrders?.cnt ?? 0) === 0) {
+    const insertOrderSql = `
       INSERT INTO orders (
         id, order_code, channel, customer_name, customer_phone, shipping_address,
         items_summary, total_vnd, payment_method, payment_status, order_status,
         note, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+    `;
 
-    const insertOrderItem = db.prepare(`
+    const insertOrderItemSql = `
       INSERT INTO order_items (
         id, order_id, product_id, product_name, unit_price_vnd, quantity, subtotal_vnd
       ) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
+    `;
 
     const seedOrders = [
       {
@@ -885,7 +903,8 @@ export function seedDatabase(db: DatabaseSync): void {
     ];
 
     for (const o of seedOrders) {
-      insertOrder.run(
+      await db.run(
+        insertOrderSql,
         o.id,
         o.orderCode,
         o.channel,
@@ -902,7 +921,8 @@ export function seedDatabase(db: DatabaseSync): void {
         o.createdAt,
       );
       for (const item of o.items) {
-        insertOrderItem.run(
+        await db.run(
+          insertOrderItemSql,
           item.id,
           o.id,
           item.productId,
@@ -915,15 +935,16 @@ export function seedDatabase(db: DatabaseSync): void {
     }
   }
 
-  const existingMcpLogs = db
-    .prepare("SELECT COUNT(*) as cnt FROM mcp_logs")
-    .get() as { cnt: number };
-  if (existingMcpLogs.cnt === 0) {
-    const insertMcpLog = db.prepare(`
+  const existingMcpLogs = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM mcp_logs",
+  );
+  if ((existingMcpLogs?.cnt ?? 0) === 0) {
+    const insertMcpLogSql = `
       INSERT INTO mcp_logs (id, tool_name, request_summary, response_status, duration_ms, created_at)
       VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    insertMcpLog.run(
+    `;
+    await db.run(
+      insertMcpLogSql,
       "mcp-seed-1",
       "list_products",
       "category=Pad Mini 26x21",
@@ -931,7 +952,8 @@ export function seedDatabase(db: DatabaseSync): void {
       12,
       "2026-11-16T09:10:00.000Z",
     );
-    insertMcpLog.run(
+    await db.run(
+      insertMcpLogSql,
       "mcp-seed-2",
       "create_order",
       "orderCode=QACW-20261116-8421 (55.000 đ)",
@@ -941,7 +963,7 @@ export function seedDatabase(db: DatabaseSync): void {
     );
   }
 
-  ensureUsersSeeded(db);
-  ensureAgentCommerceSeeded(db);
-  ensureVouchersSeeded(db);
+  await ensureUsersSeeded(db);
+  await ensureAgentCommerceSeeded(db);
+  await ensureVouchersSeeded(db);
 }

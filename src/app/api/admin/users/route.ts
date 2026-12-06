@@ -6,7 +6,7 @@ import type { UserRole } from "@/types/domain";
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const items = listAdminUsers(token);
+    const items = await listAdminUsers(token);
     return ok({ items });
   } catch (err) {
     return handleApiError(err);
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
       password?: string;
       isActive: boolean;
     };
-    const user = upsertAdminUser(token, body);
+    const user = await upsertAdminUser(token, body);
     return ok({ user });
   } catch (err) {
     return handleApiError(err);

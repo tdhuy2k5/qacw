@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
     const query = searchParams.get("query") ?? undefined;
     const category = searchParams.get("category") ?? undefined;
     const videoOnly = searchParams.get("videoOnly") === "true";
-    const items = listProducts({ query, category, videoOnly });
+    const items = await listProducts({ query, category, videoOnly });
     return ok({ items });
   } catch (err) {
     return handleApiError(err);

@@ -16,8 +16,8 @@ export async function GET(request: NextRequest) {
     const page = Number(searchParams.get("page") ?? 1);
     const pageSize = Number(searchParams.get("pageSize") ?? 10);
 
-    const kpis = getDashboardKpis(token);
-    const ordersPage = listAdminOrders(token, { query, status, page, pageSize });
+    const kpis = await getDashboardKpis(token);
+    const ordersPage = await listAdminOrders(token, { query, status, page, pageSize });
     return ok({ kpis, ordersPage });
   } catch (err) {
     return handleApiError(err);
@@ -32,7 +32,7 @@ export async function PATCH(request: NextRequest) {
       orderStatus?: OrderStatus;
       paymentStatus?: PaymentStatus;
     };
-    const order = updateOrderStatus(token, {
+    const order = await updateOrderStatus(token, {
       orderId: body.orderId ?? "",
       orderStatus: (body.orderStatus ?? "new") as OrderStatus,
       paymentStatus: body.paymentStatus,

@@ -19,7 +19,7 @@ export default async function ProductDetailPage({
 
   let data;
   try {
-    data = getProductBySlug(slug);
+    data = await getProductBySlug(slug);
   } catch {
     notFound();
   }

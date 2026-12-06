@@ -9,7 +9,7 @@ import {
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const { addresses } = getMyProfileAndOrders(token);
+    const { addresses } = await getMyProfileAndOrders(token);
     return ok({ items: addresses });
   } catch (err) {
     return handleApiError(err);
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
       lng?: number | null;
       isDefault?: boolean;
     };
-    const items = upsertMyAddress(token, body);
+    const items = await upsertMyAddress(token, body);
     return ok({ items });
   } catch (err) {
     return handleApiError(err);
@@ -43,7 +43,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const token = await getAdminTokenFromCookies();
     const id = request.nextUrl.searchParams.get("id") ?? "";
-    const items = deleteMyAddress(token, id);
+    const items = await deleteMyAddress(token, id);
     return ok({ items });
   } catch (err) {
     return handleApiError(err);

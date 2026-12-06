@@ -8,7 +8,7 @@ import {
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const accounts = listAdminCreditAccounts(token);
+    const accounts = await listAdminCreditAccounts(token);
     return ok({ accounts });
   } catch (err) {
     return handleApiError(err);
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
       amountVnd?: number | string;
       note?: string;
     };
-    const wallet = adminGrantCreditToUser(token, {
+    const wallet = await adminGrantCreditToUser(token, {
       userId: body.userId,
       amountVnd: Number(body.amountVnd),
       note: body.note,

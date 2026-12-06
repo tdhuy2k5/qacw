@@ -61,12 +61,12 @@ function safeParseJson<T>(raw: string, fallback: T): T {
   }
 }
 
-export function listProducts(params?: {
+export async function listProducts(params?: {
   query?: string;
   category?: string;
   videoOnly?: boolean;
-}): ProductSummary[] {
-  const db = getDb();
+}): Promise<ProductSummary[]> {
+  const db = await getDb();
   const clauses: string[] = ["is_active = 1"];
   const args: Array<string | number> = [];
 
@@ -95,19 +95,20 @@ export function listProducts(params?: {
     WHERE ${clauses.join(" AND ")}
     ORDER BY created_at ASC
   `;
-  const rows = db.prepare(sql).all(...args) as unknown as ProductRow[];
+  const rows = await db.all<ProductRow>(sql, ...args);
   return rows.map(mapSummary);
 }
 
-export function getProductBySlug(slug: string): ProductDetailResult {
+export async function getProductBySlug(slug: string): Promise<ProductDetailResult> {
   const cleanSlug = slug.trim();
   if (!cleanSlug) {
     throw new ServiceError("VALIDATION_ERROR", "Thiếu mã định danh sản phẩm.", 400);
   }
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM products WHERE slug = ? AND is_active = 1")
-    .get(cleanSlug) as unknown as ProductRow | undefined;
+  const db = await getDb();
+  const row = await db.get<ProductRow>(
+    "SELECT * FROM products WHERE slug = ? AND is_active = 1",
+    cleanSlug,
+  );
 
   if (!row) {
     throw new ServiceError("PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm yêu cầu.", 404);
@@ -126,20 +127,18 @@ export function getProductBySlug(slug: string): ProductDetailResult {
   let relatedProducts: ProductSummary[] = [];
   if (relatedSlugs.length > 0) {
     const placeholders = relatedSlugs.map(() => "?").join(", ");
-    const relRows = db
-      .prepare(
-        `SELECT * FROM products WHERE is_active = 1 AND slug IN (${placeholders})`,
-      )
-      .all(...relatedSlugs) as unknown as ProductRow[];
+    const relRows = await db.all<ProductRow>(
+      `SELECT * FROM products WHERE is_active = 1 AND slug IN (${placeholders})`,
+      ...relatedSlugs,
+    );
     relatedProducts = relRows.map(mapSummary);
   }
 
   if (relatedProducts.length === 0) {
-    const fallbackRows = db
-      .prepare(
-        "SELECT * FROM products WHERE is_active = 1 AND slug != ? LIMIT 3",
-      )
-      .all(cleanSlug) as unknown as ProductRow[];
+    const fallbackRows = await db.all<ProductRow>(
+      "SELECT * FROM products WHERE is_active = 1 AND slug != ? LIMIT 3",
+      cleanSlug,
+    );
     relatedProducts = fallbackRows.map(mapSummary);
   }
 

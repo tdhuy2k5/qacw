@@ -6,8 +6,8 @@ import { tryGetUserIdFromToken, verifyAdminSession } from "@/services/AuthServic
 export async function GET() {
   try {
     const token = await getAdminTokenFromCookies();
-    const userId = tryGetUserIdFromToken(token);
-    return ok(getWallet(userId));
+    const userId = await tryGetUserIdFromToken(token);
+    return ok(await getWallet(userId));
   } catch (err) {
     return handleApiError(err);
   }
@@ -16,7 +16,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const token = await getAdminTokenFromCookies();
-    verifyAdminSession(token, true);
+    await verifyAdminSession(token, true);
     const body = (await request.json()) as {
       userId?: string;
       targetUserId?: string;
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
       note?: string;
     };
     const targetUid = body.targetUserId ?? body.userId;
-    const wallet = topUpWallet(targetUid, Number(body.amountVnd), body.note);
+    const wallet = await topUpWallet(targetUid, Number(body.amountVnd), body.note);
     return ok(wallet);
   } catch (err) {
     return handleApiError(err);

@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
       code?: string;
       subtotalVnd?: number | string;
     };
-    const result = previewVoucher(
+    const result = await previewVoucher(
       String(body.code ?? ""),
       Number(body.subtotalVnd ?? 0),
     );

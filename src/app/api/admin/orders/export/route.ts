@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
     const token = await getAdminTokenFromCookies();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") ?? undefined;
-    const csv = exportOrdersCsv(token, status);
+    const csv = await exportOrdersCsv(token, status);
     return new NextResponse(csv, {
       status: 200,
       headers: {
