@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
 import {
   formatOrderStatusLabel,
@@ -109,7 +109,11 @@ export function OrderLookupIsland({
             disabled={orderLoading}
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-medium hover:bg-tertiary-container cursor-pointer disabled:opacity-50"
           >
-            <Search className="w-4 h-4" />
+            {orderLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Search className="w-4 h-4" />
+            )}
             {orderLoading ? "Đang tìm..." : "Tra Cứu"}
           </button>
         </form>

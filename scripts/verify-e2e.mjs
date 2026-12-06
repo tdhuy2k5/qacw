@@ -38,6 +38,9 @@ async function main() {
       cwd: process.cwd(),
       env: {
         ...process.env,
+        QACW_FORCE_LOCAL_DB: "1",
+        TURSO_DATABASE_URL: "",
+        TURSO_AUTH_TOKEN: "",
         QACW_DB_PATH: TMP_DB,
         QACW_SESSION_SECRET: process.env.QACW_SESSION_SECRET || "e2e-test-session-secret-2026",
       },

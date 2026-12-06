@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Be_Vietnam_Pro, JetBrains_Mono, Playfair_Display } from "next/font/google";
 import { AiChatDrawerIsland } from "@/components/features/AiChatDrawerIsland";
 import { CartDrawerIsland } from "@/components/features/CartDrawerIsland";
+import { RouteProgressBar } from "@/components/features/RouteProgressBar";
 import { CartProvider } from "@/hooks/useCart";
 import "./globals.css";
 
@@ -42,6 +44,9 @@ export default function RootLayout({
     >
       <body className="bg-background text-on-background font-sans antialiased selection:bg-secondary-fixed selection:text-on-secondary-fixed">
         <CartProvider>
+          <Suspense fallback={null}>
+            <RouteProgressBar />
+          </Suspense>
           {children}
           <CartDrawerIsland />
           <AiChatDrawerIsland />

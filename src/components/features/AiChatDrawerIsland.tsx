@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
+  Loader2,
   Maximize2,
   Send,
   ShoppingBag,
@@ -375,9 +376,10 @@ export function AiChatDrawerIsland() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2.5 rounded-full bg-white text-[#131314] text-xs font-semibold hover:bg-white/90 cursor-pointer disabled:opacity-50"
+                  className="w-full py-2.5 rounded-full bg-white text-[#131314] text-xs font-semibold hover:bg-white/90 cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2"
                 >
-                  {loading ? "Đang tạo đơn hàng..." : "Xác Nhận Đặt Hàng"}
+                  {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{loading ? "Đang tạo đơn hàng..." : "Xác Nhận Đặt Hàng"}</span>
                 </button>
               </form>
             )}
@@ -407,7 +409,11 @@ export function AiChatDrawerIsland() {
               className="p-2.5 rounded-full bg-white text-[#131314] hover:bg-white/90 disabled:opacity-35 cursor-pointer"
               aria-label="Gửi"
             >
-              <Send className="w-4 h-4" />
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
             </button>
           </form>
         </div>

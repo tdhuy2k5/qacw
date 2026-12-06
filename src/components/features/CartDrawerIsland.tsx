@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, Minus, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, Minus, Plus, Trash2, X } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
 import { ConsultationChannelsRow } from "@/components/features/ConsultationChannelsRow";
 import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
@@ -379,9 +379,10 @@ export function CartDrawerIsland() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-medium hover:bg-tertiary-container transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-medium hover:bg-tertiary-container transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center justify-center gap-2"
               >
-                {submitting ? "Đang tạo đơn..." : "Xác Nhận Đặt Hàng"}
+                {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{submitting ? "Đang tạo đơn..." : "Xác Nhận Đặt Hàng"}</span>
               </button>
 
               <ConsultationChannelsRow

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Lock } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { notifyAuthChanged } from "@/hooks/useSession";
 
 export function AdminAuthGateIsland({
@@ -104,9 +104,10 @@ export function AdminAuthGateIsland({
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded bg-primary-container text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-primary transition-colors disabled:opacity-50 cursor-pointer"
+            className="w-full py-3 rounded bg-primary-container text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-primary transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center justify-center gap-2"
           >
-            {loading ? "Đang xác thực..." : "Đăng Nhập Quản Trị"}
+            {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{loading ? "Đang xác thực..." : "Đăng Nhập Quản Trị"}</span>
           </button>
         </form>
 

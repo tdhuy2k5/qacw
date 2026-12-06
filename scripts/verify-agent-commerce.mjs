@@ -54,6 +54,9 @@ async function main() {
       env: {
         ...process.env,
         ...envLocal,
+        QACW_FORCE_LOCAL_DB: "1",
+        TURSO_DATABASE_URL: "",
+        TURSO_AUTH_TOKEN: "",
         QACW_DB_PATH: TMP_DB,
         QACW_SESSION_SECRET: envLocal.QACW_SESSION_SECRET || "agent-verify-secret-2026",
       },

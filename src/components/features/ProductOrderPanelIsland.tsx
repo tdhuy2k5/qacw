@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Check, CheckCircle2, Minus, Plus, ShoppingBag, X } from "lucide-react";
+import { Check, CheckCircle2, Loader2, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
 import { ConsultationChannelsRow } from "@/components/features/ConsultationChannelsRow";
 import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
@@ -416,9 +416,10 @@ export function ProductOrderPanelIsland({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-tertiary-container cursor-pointer disabled:opacity-50"
+                    className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-tertiary-container cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2"
                   >
-                    {submitting ? "Đang tạo đơn..." : "Xác Nhận Đặt Mua"}
+                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{submitting ? "Đang tạo đơn..." : "Xác Nhận Đặt Mua"}</span>
                   </button>
                 </form>
               )}

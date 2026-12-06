@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Loader2,
   LogOut,
   MapPin,
   Package,
@@ -301,8 +302,9 @@ export function AccountPortalIsland() {
 
   if (sessionLoading) {
     return (
-      <div className="max-w-5xl mx-auto px-6 py-16 text-center text-sm text-outline">
-        Đang tải thông tin tài khoản...
+      <div className="max-w-5xl mx-auto px-6 py-16 text-center text-sm text-outline space-y-2">
+        <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
+        <p>Đang tải thông tin tài khoản...</p>
       </div>
     );
   }
@@ -389,9 +391,10 @@ export function AccountPortalIsland() {
               <button
                 type="submit"
                 disabled={authSubmitting}
-                className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-tertiary-container transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-tertiary-container transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center justify-center gap-2"
               >
-                {authSubmitting ? "Đang đăng nhập..." : "Đăng Nhập"}
+                {authSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{authSubmitting ? "Đang đăng nhập..." : "Đăng Nhập"}</span>
               </button>
             </form>
           ) : (
@@ -475,9 +478,10 @@ export function AccountPortalIsland() {
               <button
                 type="submit"
                 disabled={authSubmitting}
-                className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-tertiary-container transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-tertiary-container transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center justify-center gap-2"
               >
-                {authSubmitting ? "Đang tạo tài khoản..." : "Tạo Tài Khoản"}
+                {authSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{authSubmitting ? "Đang tạo tài khoản..." : "Tạo Tài Khoản"}</span>
               </button>
             </form>
           )}

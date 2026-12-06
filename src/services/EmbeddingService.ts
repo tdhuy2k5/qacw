@@ -322,26 +322,30 @@ export async function retrieveRelevantProducts(
   requireGeminiApiKey();
   const targetModel = getGeminiEmbeddingModel();
 
-  // Ensure all active products have fresh Gemini embeddings for the configured model
-  await syncAllProductEmbeddings();
-
   const db = await getDb();
-  const rows = await db.all<
-    ProductTextRow & {
-      chunk_text: string;
-      embedding_json: string;
-      model_name: string;
-    }
-  >(
-    `SELECT p.id, p.slug, p.name, p.latin_name, p.category, p.price_vnd,
+  const embeddingSql = `SELECT p.id, p.slug, p.name, p.latin_name, p.category, p.price_vnd,
             p.original_price_vnd, p.weight_label, p.short_desc, p.primary_image,
             p.has_video, p.video_title, p.video_url, p.stock, p.is_active,
             e.chunk_text, e.embedding_json, e.model_name
      FROM products p
      JOIN product_embeddings e ON e.product_id = p.id
-     WHERE p.is_active = 1 AND e.provider = 'gemini' AND e.model_name = ?`,
-    targetModel,
-  );
+     WHERE p.is_active = 1 AND e.provider = 'gemini' AND e.model_name = ?`;
+
+  type EmbeddingJoinedRow = ProductTextRow & {
+    chunk_text: string;
+    embedding_json: string;
+    model_name: string;
+  };
+
+  let [rows, activeRow] = await Promise.all([
+    db.all<EmbeddingJoinedRow>(embeddingSql, targetModel),
+    db.get<{ cnt: number }>("SELECT COUNT(*) as cnt FROM products WHERE is_active = 1"),
+  ]);
+
+  if (rows.length === 0 || rows.length < Number(activeRow?.cnt ?? 0)) {
+    await syncAllProductEmbeddings();
+    rows = await db.all<EmbeddingJoinedRow>(embeddingSql, targetModel);
+  }
 
   if (rows.length === 0) {
     throw new ServiceError(

@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   ShoppingBag,
@@ -105,7 +106,11 @@ function ChatComposer({
           className="w-9 h-9 rounded-full bg-white text-[#131314] hover:bg-white/90 disabled:bg-white/15 disabled:text-white/35 flex items-center justify-center transition-colors cursor-pointer shrink-0"
           aria-label="Gửi tin nhắn"
         >
-          <ArrowUp className="w-4 h-4 stroke-[2.25]" />
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <ArrowUp className="w-4 h-4 stroke-[2.25]" />
+          )}
         </button>
       </div>
     </div>
@@ -856,9 +861,10 @@ export function AiChatWorkspaceIsland() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full py-2.5 rounded-full bg-white text-[#131314] text-xs font-semibold hover:bg-white/90 cursor-pointer disabled:opacity-50 transition-colors"
+                      className="w-full py-2.5 rounded-full bg-white text-[#131314] text-xs font-semibold hover:bg-white/90 cursor-pointer disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
                     >
-                      {loading ? "Đang tạo đơn hàng..." : "Xác Nhận Đặt Hàng"}
+                      {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{loading ? "Đang tạo đơn hàng..." : "Xác Nhận Đặt Hàng"}</span>
                     </button>
                   </form>
                 )}

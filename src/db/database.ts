@@ -34,17 +34,32 @@ interface SqlExecutor {
   executeMultiple(sql: string): Promise<void>;
 }
 
-let cachedClient: Client | null = null;
-let cachedAppDb: AppDb | null = null;
-let cachedUrl: string | null = null;
-let initPromise: Promise<AppDb> | null = null;
+interface GlobalDbState {
+  cachedClient: Client | null;
+  cachedAppDb: AppDb | null;
+  cachedUrl: string | null;
+  initPromise: Promise<AppDb> | null;
+}
+
+const globalForDb = globalThis as typeof globalThis & {
+  __qacwDbState?: GlobalDbState;
+};
+
+const dbState: GlobalDbState = globalForDb.__qacwDbState ?? {
+  cachedClient: null,
+  cachedAppDb: null,
+  cachedUrl: null,
+  initPromise: null,
+};
+globalForDb.__qacwDbState = dbState;
 
 function resolveDbConfig(): {
   url: string;
   authToken?: string;
   isLocalFile: boolean;
 } {
-  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+  const forceLocal = process.env.QACW_FORCE_LOCAL_DB === "1";
+  const tursoUrl = forceLocal ? "" : (process.env.TURSO_DATABASE_URL?.trim() ?? "");
   if (tursoUrl) {
     return {
       url: tursoUrl,
@@ -242,38 +257,81 @@ async function migrateExistingSchema(
   }
 }
 
+async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
+  try {
+    const row = await db.get<{
+      hasUserEmail: number;
+      hasOrderVoucher: number;
+      hasAgentVoucher: number;
+      pCnt: number;
+      uCnt: number;
+      vCnt: number;
+      aCnt: number;
+      hasOldGuest: number;
+    }>(
+      `SELECT
+        (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email') AS hasUserEmail,
+        (SELECT COUNT(*) FROM pragma_table_info('orders') WHERE name = 'voucher_code') AS hasOrderVoucher,
+        (SELECT COUNT(*) FROM pragma_table_info('agent_orders') WHERE name = 'voucher_code') AS hasAgentVoucher,
+        (SELECT COUNT(*) FROM products) AS pCnt,
+        (SELECT COUNT(*) FROM users) AS uCnt,
+        (SELECT COUNT(*) FROM vouchers) AS vCnt,
+        (SELECT COUNT(*) FROM agent_offers) AS aCnt,
+        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'guest_addresses') AS hasOldGuest`,
+    );
+    return Boolean(
+      row &&
+        Number(row.hasUserEmail) >= 1 &&
+        Number(row.hasOrderVoucher) >= 1 &&
+        Number(row.hasAgentVoucher) >= 1 &&
+        Number(row.hasOldGuest) === 0 &&
+        Number(row.pCnt) > 0 &&
+        Number(row.uCnt) > 0 &&
+        Number(row.vCnt) > 0 &&
+        Number(row.aCnt) > 0,
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function ensureInitialized(): Promise<{ client: Client; db: AppDb }> {
   const config = resolveDbConfig();
-  if (cachedClient && cachedAppDb && cachedUrl === config.url && initPromise) {
-    await initPromise;
-    return { client: cachedClient, db: cachedAppDb };
+  if (
+    dbState.cachedClient &&
+    dbState.cachedAppDb &&
+    dbState.cachedUrl === config.url &&
+    dbState.initPromise
+  ) {
+    await dbState.initPromise;
+    return { client: dbState.cachedClient, db: dbState.cachedAppDb };
   }
 
-  if (cachedUrl !== config.url) {
-    if (cachedClient) {
+  if (dbState.cachedUrl !== config.url) {
+    if (dbState.cachedClient) {
       try {
-        cachedClient.close();
+        dbState.cachedClient.close();
       } catch {
         // Ignore close errors
       }
     }
-    cachedClient = null;
-    cachedAppDb = null;
-    initPromise = null;
+    dbState.cachedClient = null;
+    dbState.cachedAppDb = null;
+    dbState.initPromise = null;
   }
 
-  if (!initPromise) {
+  if (!dbState.initPromise) {
     const client = createClient({
       url: config.url,
       authToken: config.authToken,
       timeout: config.isLocalFile ? 5000 : undefined,
     });
     const db = wrapExecutor(client);
-    cachedClient = client;
-    cachedAppDb = db;
-    cachedUrl = config.url;
+    dbState.cachedClient = client;
+    dbState.cachedAppDb = db;
+    dbState.cachedUrl = config.url;
 
-    initPromise = (async () => {
+    dbState.initPromise = (async () => {
       if (config.isLocalFile) {
         await client.execute("PRAGMA journal_mode = WAL;");
       }
@@ -282,18 +340,20 @@ async function ensureInitialized(): Promise<{ client: Client; db: AppDb }> {
       } catch {
         // Some remote endpoints handle FK mode at server level
       }
-      await db.exec(SCHEMA_SQL);
-      await migrateExistingSchema(client, db);
-      await seedDatabase(db);
+      if (!(await isSchemaAndSeedReady(db))) {
+        await db.exec(SCHEMA_SQL);
+        await migrateExistingSchema(client, db);
+        await seedDatabase(db);
+      }
       return db;
     })().catch((err) => {
-      initPromise = null;
+      dbState.initPromise = null;
       throw err;
     });
   }
 
-  const db = await initPromise;
-  return { client: cachedClient!, db };
+  const db = await dbState.initPromise;
+  return { client: dbState.cachedClient!, db };
 }
 
 export async function getDb(): Promise<AppDb> {

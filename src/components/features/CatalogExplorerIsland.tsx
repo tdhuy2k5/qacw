@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
 import { formatVnd } from "@/lib/format";
 import type { ProductSummary } from "@/types/domain";
@@ -87,17 +87,20 @@ export function CatalogExplorerIsland({
         </div>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-8 border-b border-outline-variant/30 mb-12">
-          <div className="w-full lg:w-80">
+          <div className="w-full lg:w-80 relative">
             <input
               value={query}
               onChange={(e) => {
                 setHasInteracted(true);
                 setQuery(e.target.value);
               }}
-              className="w-full px-4 py-2.5 bg-surface-container-lowest rounded border border-outline-variant/50 focus:border-primary focus:ring-0 text-sm text-on-surface placeholder:text-outline/70 outline-none transition-all"
+              className="w-full px-4 pr-10 py-2.5 bg-surface-container-lowest rounded border border-outline-variant/50 focus:border-primary focus:ring-0 text-sm text-on-surface placeholder:text-outline/70 outline-none transition-all"
               placeholder="Tìm kiếm pad chuột..."
               type="text"
             />
+            {loading && (
+              <Loader2 className="w-4 h-4 animate-spin text-primary absolute right-3 top-1/2 -translate-y-1/2" />
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-4 lg:gap-6 justify-between lg:justify-end">
