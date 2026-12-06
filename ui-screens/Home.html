@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+
+<html class="scroll-smooth" lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Trường Sơn Bảo Các — QACW | Tinh Hoa Dược Liệu &amp; Bảo Vật Hoàng Gia</title>
+<!-- Google Fonts: Playfair Display + Be Vietnam Pro -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&amp;family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS v3 with Container Queries & Forms Plugin -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Configuration matching the System Theme -->
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-variant": "#e5e2db",
+            "on-tertiary-fixed-variant": "#304c41",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed-variant": "#5d4200",
+            "secondary": "#7b5900",
+            "surface-container-high": "#ebe8e1",
+            "on-secondary-container": "#755400",
+            "surface": "#fcf9f2",
+            "on-background": "#1c1c18",
+            "inverse-on-surface": "#f3f0e9",
+            "background": "#fcf9f2",
+            "primary": "#0e1e16",
+            "surface-container-highest": "#e5e2db",
+            "on-primary-fixed": "#0b1f15",
+            "on-surface": "#1c1c18",
+            "on-secondary": "#ffffff",
+            "surface-container-low": "#f6f3ec",
+            "on-tertiary-container": "#749284",
+            "outline-variant": "#c2c8c2",
+            "inverse-surface": "#31312c",
+            "on-primary-container": "#7a9081",
+            "on-tertiary": "#ffffff",
+            "surface-bright": "#fcf9f2",
+            "tertiary-fixed": "#caeada",
+            "on-primary-fixed-variant": "#374b3f",
+            "outline": "#737873",
+            "on-error-container": "#93000a",
+            "surface-dim": "#dcdad3",
+            "error-container": "#ffdad6",
+            "on-secondary-fixed": "#261900",
+            "error": "#ba1a1a",
+            "on-tertiary-fixed": "#032017",
+            "tertiary-container": "#0c291f",
+            "surface-container": "#f0eee7",
+            "secondary-fixed": "#ffdea4",
+            "inverse-primary": "#b5ccbc",
+            "tertiary-fixed-dim": "#aecebe",
+            "on-surface-variant": "#424844",
+            "secondary-container": "#fcca66",
+            "on-error": "#ffffff",
+            "on-primary": "#ffffff",
+            "primary-fixed": "#d0e8d7",
+            "primary-container": "#14281d",
+            "secondary-fixed-dim": "#f0bf5c",
+            "tertiary": "#00120b",
+            "primary-fixed-dim": "#b5ccbc",
+            "surface-tint": "#4e6356"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "fontFamily": {
+            "caption": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"],
+            "body-sm": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "body-md": ["Be Vietnam Pro"],
+            "display-hero": ["Playfair Display"],
+            "label-sm": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "display-hero-mobile": ["Playfair Display"],
+            "headline-sm": ["Playfair Display"],
+            "headline-md": ["Playfair Display"],
+            "headline-lg": ["Playfair Display"]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-background text-on-background font-body-md antialiased selection:bg-secondary-fixed selection:text-on-secondary-fixed">
+<!-- 2. Clean Header (Single Row with Generous Padding) -->
+<header class="bg-background sticky top-0 z-50 border-b border-outline-variant/30 backdrop-blur-md bg-background/95 transition-all">
+<div class="max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between h-24">
+<!-- Brand Title -->
+<a class="flex flex-col group" href="#">
+<span class="font-headline-md text-2xl lg:text-3xl text-primary tracking-wide font-normal">Trường Sơn Bảo Các</span>
+<span class="font-caption text-xs text-secondary/90 tracking-widest uppercase mt-0.5 font-medium">Đại Nội Dược Phòng Hoàng Gia</span>
+</a>
+<!-- Center Navigation Links -->
+<nav class="hidden md:flex items-center gap-8 lg:gap-10">
+<a class="text-on-surface hover:text-primary transition-all duration-200 text-sm font-medium tracking-wide py-1 border-b border-transparent hover:border-primary" href="#cao-duoc-lieu">Kỳ Thảo</a>
+<a class="text-on-surface hover:text-primary transition-all duration-200 text-sm font-medium tracking-wide py-1 border-b border-transparent hover:border-primary" href="#duoc-tuu">Ngự Y Giản</a>
+<a class="text-on-surface hover:text-primary transition-all duration-200 text-sm font-medium tracking-wide py-1 border-b border-transparent hover:border-primary" href="#phong-thuy">Bảo Dược</a>
+<a class="text-on-surface hover:text-primary transition-all duration-200 text-sm font-medium tracking-wide py-1 border-b border-transparent hover:border-primary" href="#tram-huong">Bí Truyền</a>
+<a class="text-on-surface-variant hover:text-primary transition-all duration-200 text-sm font-normal tracking-wide py-1 border-b border-transparent hover:border-primary" href="#tra-cuu">Tra cứu đơn</a>
+<a class="text-on-surface-variant hover:text-primary transition-all duration-200 text-sm font-normal tracking-wide py-1 border-b border-transparent hover:border-primary" href="#quan-tri">Quản trị</a>
+</nav>
+<!-- Right: Minimal Cart Button -->
+<div class="flex items-center gap-4">
+<a class="inline-flex items-center px-4 py-2 text-sm tracking-wide text-primary hover:text-secondary border border-outline-variant/60 hover:border-primary rounded transition-all duration-200" href="#catalog">
+<span>Giỏ hàng (2)</span>
+</a>
+</div>
+</div>
+</header>
+<main>
+<!-- 3. Hero Section: Calm Editorial Layout with Generous Breathing Room -->
+<section class="max-w-7xl mx-auto px-6 lg:px-12 py-20 lg:py-28">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+<!-- Left Hero Content -->
+<div class="lg:col-span-7 space-y-8">
+<h1 class="font-headline-lg text-3xl sm:text-4xl lg:text-5xl text-primary font-normal leading-[1.25] tracking-tight">
+          Trường Sơn Bảo Các — <span class="italic font-normal">Dược Thảo Trân Quý</span> &amp; Trầm Hương Hộ Mệnh
+        </h1>
+<p class="font-body-lg text-base lg:text-lg text-on-surface-variant font-light leading-relaxed max-w-xl">
+          Tuyển chọn tinh hoa Cao Ngựa Bạch Mắt Đỏ, Cao Mèo Đen, Rượu Ngâm Sâm Thảo Dược Bí Truyền và Trầm Hương Tự Nhiên Rừng Già.
+        </p>
+<div class="pt-2">
+<a class="inline-flex items-center justify-center px-8 py-3.5 bg-primary text-surface-bright rounded text-sm tracking-wider font-medium hover:bg-tertiary-container transition-all duration-300" href="#catalog">
+            Khám Phá Bộ Sưu Tập
+          </a>
+</div>
+</div>
+<!-- Right Clean Featured Image -->
+<div class="lg:col-span-5">
+<div class="relative w-full aspect-[4/3] sm:aspect-square overflow-hidden rounded border border-outline-variant/40 bg-surface-container-low shadow-sm">
+<img class="w-full h-full object-cover" data-alt="A pristine luxury glass apothecary jar containing dark amber herbal horse bone jelly balm Cao Ngua Bach, displayed on an antique Vietnamese dark mahogany pedestal. Natural diffused studio light highlights the glossy herbal gelatin texture and antique imperial gold leaf wax seals." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBq-9iePY4SqnV1YXntOij68A1Jdics7uY50SI3jlJfiCQF6WSe9GZmN3gQFP33Oyxt_ZXIlWi06U7qPgnXhfv-PESGtGfDOVuozMvzoskLMYxvL03JiZJiNpkxXvXoDrTP_5ulNzYECi7MlZbofHrwREnTqmtLnlRC-ErkUaaDOCZ41w4Slth1TAcrv9Tz3l4KOsFamwpnS2Cpsgew33iMIeO0yJs_5q_E83ZunthLWRuLrlJfdeo6EBnhAg7sCvVkY8GEmH1vRGg"/>
+</div>
+</div>
+</div>
+</section>
+<!-- 4. Four Category Showcase Cards -->
+<section class="max-w-7xl mx-auto px-6 lg:px-12 py-16 lg:py-24 border-t border-outline-variant/30">
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+<!-- Category 1 -->
+<a class="group block" href="#catalog">
+<div class="relative aspect-[4/3] w-full overflow-hidden rounded bg-surface-container-low mb-5 border border-outline-variant/30">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Traditional handmade Vietnamese Cao Duoc Lieu medicinal herbal gelatin bars wrapped in natural parchment paper tied with hemp twine on a dark slate board." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDphCeTS6xpQWOvmfyjZ9kE4VYvjwQ9L5eNxqhlBcemhaVCJICsxQXSQJiLp5nag1SXGKDSWjtoQplDY3QJspoXJhnMYbzJ6d4X_J95_4mIBrYHsFe83d63erlVXc19zOMXtReU6ktDzaRONXfPrM_Xghuf1aZslonRLJ-z_FRyFe9E8L51fbjk2fXI2lwLaaHJXiGprHBKRisWYlluxbD-bK0X2szlAGxyZtqTFxVO_7dTdOLwVhSoZ0CuNyE2RAul5rYAB8qiUN4"/>
+</div>
+<h3 class="font-headline-sm text-lg text-primary font-normal group-hover:text-secondary transition-colors mb-1.5">Cao Dược Liệu Cổ Truyền</h3>
+<p class="font-body-sm text-xs text-on-surface-variant font-light leading-relaxed">Nấu thủ công cô chân không 7 ngày 7 đêm</p>
+</a>
+<!-- Category 2 -->
+<a class="group block" href="#catalog">
+<div class="relative aspect-[4/3] w-full overflow-hidden rounded bg-surface-container-low mb-5 border border-outline-variant/30">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Large traditional Vietnamese ceramic wine urns and ornate glass jars infused with aged Ngoc Linh ginseng roots, purple morinda officinalis, and cordyceps sinensis." src="https://lh3.googleusercontent.com/aida-public/AB6AXuABELRWiFbVLQnTMKzeGyCt3Ea8qjfXS9-aN0LIOW63ygkVhhq6u3gXQse1OuKzExTf2-j_EwcMx9ro43o2VEkiqT7dd7on5D_hENjw8UE7EiidXPaYUrIU7Rbtny1IRmBxvu0OJNJ9I-mThFCnyUnzOe1JkoGXjwgD8ks3HObSJRgPWvGqRiBHkhJ1Adk5MYUhSqbGudRs4315sTkrWKI5Uglq6Gp0f7-1nchznw9Mucpi79JNzBHo6w-cGSrI43H0sahxVfUFBa4"/>
+</div>
+<h3 class="font-headline-sm text-lg text-primary font-normal group-hover:text-secondary transition-colors mb-1.5">Rượu Ngâm Dược Liệu Quý</h3>
+<p class="font-body-sm text-xs text-on-surface-variant font-light leading-relaxed">Bình sành hạ thổ, sâm ngọc linh &amp; bí truyền</p>
+</a>
+<!-- Category 3 -->
+<a class="group block" href="#catalog">
+<div class="relative aspect-[4/3] w-full overflow-hidden rounded bg-surface-container-low mb-5 border border-outline-variant/30">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="An exquisite antique protective talisman pendant featuring an authentic fossilized wild boar tusk encased in intricately engraved 18k gold dragon filigree." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCwv_TGoD6D7HCmir_AokGp4M-_AWsDkeYplnclB3VzhG3hP0topIQCFKi772P_Uzo35lvIqtrA4EJKa8ruFDCmSMKW9Mb3q7fMWOYCoqPUQrnEX-Tj-gIi3Sak3QtX4FsXqAWEAdiJbtJnpeITNPXWVfuy8atvxlKbx28UqbBhvLu4LRK9VdlsnzJU6P12FSPyWaK7YDXEC_oE2FIRw1XO6YNpEZRiB6gWHWMRc4ctGUW-jI_jXhA9t3o8eew1JBunLhRIMQB1ZH4"/>
+</div>
+<h3 class="font-headline-sm text-lg text-primary font-normal group-hover:text-secondary transition-colors mb-1.5">Trang Sức &amp; Pháp Khí</h3>
+<p class="font-body-sm text-xs text-on-surface-variant font-light leading-relaxed">Hộ thân bình an, chế tác thủ công tinh xảo</p>
+</a>
+<!-- Category 4 -->
+<a class="group block" href="#catalog">
+<div class="relative aspect-[4/3] w-full overflow-hidden rounded bg-surface-container-low mb-5 border border-outline-variant/30">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A luxurious natural 108-bead sinking agarwood rosary bracelet placed next to an intricately carved Maitreya Buddha statue in wild agarwood driftwood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBor1QyFvqQireW8P11Zz8f7A5j9q6CSsEwUH6B4S6qeOaEOPqQduQLeVyJRX-Shr59PLFdxkJCIuAum1YzkjK4ZKHcUWIEaPVlshSCBg7uRy-j6TMpVdGGhiSi0HEpP4u6xseMnN8Se75WUZlCETccT1aRRRB0rqrQTJID3h2INQiaWroFbzKAgp6u-ypwIzAjCXbXHLVueDDgZj_VsXcgmTjI5skCxh4qdUPw5FbjDD2g0QKO8Y0FDE034X1DCtiiKI_gi0V8qbs"/>
+</div>
+<h3 class="font-headline-sm text-lg text-primary font-normal group-hover:text-secondary transition-colors mb-1.5">Trầm Hương &amp; Mỹ Nghệ</h3>
+<p class="font-body-sm text-xs text-on-surface-variant font-light leading-relaxed">Trầm hương rừng già thơm tự nhiên thanh tịnh</p>
+</a>
+</div>
+</section>
+<!-- 5. Interactive Catalog Explorer (Kho Tàng Dược Liệu) -->
+<section class="py-20 lg:py-28 border-t border-outline-variant/30" id="catalog">
+<div class="max-w-7xl mx-auto px-6 lg:px-12">
+<!-- Section Header -->
+<div class="max-w-2xl mb-12">
+<h2 class="font-headline-lg text-3xl lg:text-4xl text-primary font-normal mb-3">Kho Tàng Dược Liệu</h2>
+<p class="font-body-md text-sm text-on-surface-variant font-light">Tuyển tập dược liệu và bảo vật được tinh chế thủ công với nguồn gốc thuần khiết.</p>
+</div>
+<!-- Refined Filter Bar -->
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-8 border-b border-outline-variant/30 mb-12">
+<!-- Search Input -->
+<div class="w-full lg:w-80">
+<input class="w-full px-4 py-2.5 bg-surface-container-lowest rounded border border-outline-variant/50 focus:border-primary focus:ring-0 text-sm text-on-surface placeholder:text-outline/70 outline-none transition-all" placeholder="Tìm kiếm bảo phẩm..." type="text"/>
+</div>
+<!-- Filter Pills & Video Toggle -->
+<div class="flex flex-wrap items-center gap-6 justify-between lg:justify-end">
+<div class="flex items-center gap-2 overflow-x-auto">
+<button class="px-4 py-1.5 rounded-full text-xs font-medium tracking-wide bg-primary text-surface-bright transition-colors">Tất Cả</button>
+<button class="px-4 py-1.5 rounded-full text-xs font-normal tracking-wide text-on-surface-variant hover:text-primary transition-colors">Cao Dược Liệu</button>
+<button class="px-4 py-1.5 rounded-full text-xs font-normal tracking-wide text-on-surface-variant hover:text-primary transition-colors">Rượu Dược Tửu</button>
+<button class="px-4 py-1.5 rounded-full text-xs font-normal tracking-wide text-on-surface-variant hover:text-primary transition-colors">Trầm Hương</button>
+</div>
+<label class="flex items-center gap-2 cursor-pointer select-none pl-2">
+<input class="rounded border-outline-variant text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+<span class="text-xs text-on-surface-variant">Chỉ xem có Video</span>
+</label>
+</div>
+</div>
+<!-- Ultra-Clean Product Grid -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10">
+<!-- Product 1 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Square block of premium Cao Ngua Bach white horse bone extract wrapped in traditional gold-stamped parchment paper resting on a dark teak table." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBiPjFPcD_W1WL9eedVssq8k5IGfBHkZFB4j--Ju4uNpGxBix9glpOsy_SGq1f-p6lpzGd-FUMTiutldpL_to2vtGtRRxecTjXyF8xO6frVeKWKHoUuf0xcTw9dn0lZAEl40xKTpDeqfEorLvMoCpiBZbrZdCm9qwGnSfKDbM7Habl1PrNIRhwj9jvvD-90QHKPWd5Zk7_1Cf1wmVE5aylWUQBSm1IHNolDKpYTvMSMswNxoPMJpnnBXqyn5RCbb6JqF7RjtYNyjkw"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Cao Ngựa Bạch Mắt Đỏ Nguyên Chất</h3>
+<p class="text-sm font-medium text-primary">1.350.000 ₫</p>
+</div>
+</div>
+<!-- Product 2 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Handcrafted Cao Meo Den black cat bone jelly extract bar presented on a ceramic dish." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBzONbMMnBVtRRLLWJ7v5pvTsk7GORBMCvh63ja9wmzqYEQsvZp4wJfLv982jTU1IgVhRupfR0fdr_-XqG_7V1yrxzMyK_IXZb34SuZ4WL4I3SlJGR4fNSR4xVOiLRW722-yUJfH0DOu2IFliQ04i6nr3H-9p7nOpVWwODuC-iQyH504SSijq-5UA45XRfpejbE35drllJdvrKZmllNTNGTjYUl3_FTgGWSi_22xkVGZvpi2sb-zsigJC1dFADaSZ61HIvANrxwzhM"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Cao Mèo Đen Dưỡng Cốt Bí Truyền</h3>
+<p class="text-sm font-medium text-primary">950.000 ₫</p>
+</div>
+</div>
+<!-- Product 3 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A grand tall glass flagon showcasing a massive aged Ngoc Linh ginseng root suspended in deep golden-amber liquor." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBDkR8NNpJlqXl-EgsIbSB4bxUdbcrR47GUlodH22gvSgwOhXIPqHZOdRKprhf-wWUE1fTnZEjnII6i58W_Rnk18yiEcnzP9bnKboCI2mHd5gvbwc2aDoS7VVZ2vapQtTNfUztFJvVBagqwhgpvTI2ahjUsceIFK2Ntgfuqh1jP2ky0dy5zvtBD3RNKhXD6tzTWq0OF14U7ybgTAIpSYFYQv8vTd2-uff84PcB6aIrC7sulVFiXWDLf-wkbPNpV3gHdlBD-I6CPdYU"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Rượu Sâm Ngọc Linh Chum Hạ Thổ</h3>
+<p class="text-sm font-medium text-primary">4.200.000 ₫</p>
+</div>
+</div>
+<!-- Product 4 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A delicate 108-bead natural sinking agarwood wrist mala rosary coiled neatly on aged parchment paper." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC-st-G5o_nWDWhqsu9_YEAwTFW2WTzAXs9tQBPRwa2W-eDOzCQ8Wl0PplwFWYcfbVnYViQqiD2dGfAZLo47f7LMTORDWs3dDh0nPVi8hier6rRpsZ0J-lxGm_ugLORkMFVWtpssBEoHBAiD9GaZch9vvKqrzF5EQUsNnTke6-bPkNS7JCzxMoFjV5Vfzjaw1ze84NEvXUown-i5mwXxqaHTJ_qkk13USlxosIOooCNsUlCy7b03y2_UcsgdAXh9ERhog2NBEXuonM"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Vòng Tay Trầm Hương Rừng 108 Hạt</h3>
+<p class="text-sm font-medium text-primary">3.650.000 ₫</p>
+</div>
+</div>
+<!-- Product 5 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A solid curved wild boar tusk amulet capped in ornate 18 karat carved yellow gold dragon ornamentation." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD01OVy0WwpK1aCH_xLII1h5wsk89t6hXmtAxSIorvHeOoX-vYgSGzov4QKpUrwxXHB4Xs1zAxRN06JEPKnFsUoO7-ctoX64oyV4jJFxz4I4MQHv3nUtA_uUPvctn9R8wPwhB8boyQLHdRnIDc_Jidv-dlew8J3Am9xMNussgdJycOs28LWXH59-Y0Eb_my4pReCKNSSUCIredSsQcFqOYptmwAVcljgMcBysECG5PGa_Rlqu3Eh4QLsWtsQA_o2ZQFqF3W-GCSCzs"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Nanh Heo Rừng Bọc Vàng Tinh Xảo</h3>
+<p class="text-sm font-medium text-primary">2.800.000 ₫</p>
+</div>
+</div>
+<!-- Product 6 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Traditional earthenware herbal wine jar with purple Ba Kich roots and dried deer velvet antler slices." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCqvHmVehjJcTPbtASGI9JHNM62G6M2jF3LL11h17up1o7ZvySm3j4oQpEpNJH9i1JRlF9SBVOb9xcD8cmxVrGEouJEkrXTkVVx_s0e1hKkFcOQgHmG-FgpqwOy0uG3JkWcyrdQK55p9Ol6799gQaVCRRsvnQfJTr9hga-4N0UzH8OUnMA5uVBu0Tbua4UTZqrpoISOoOW64WFvtTaWdgxB5iRl24r5_KKY0ce8RPXR1WbjREScgKYxe_hwTir7TPffK4hK_uggpdo"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Dược Tửu Ba Kích Tím &amp; Nhung Hươu</h3>
+<p class="text-sm font-medium text-primary">1.650.000 ₫</p>
+</div>
+</div>
+<!-- Product 7 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A serene sculpted wooden statue of Quan Am Avalokiteshvara crafted from natural Khanh Hoa wild agarwood driftwood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDns0-9lVZ_v-wXou8eFuQtHky4CK21QSi4rF_j_U90rSAA0Gbkoh1t_q_M6zt9Uze_uF3nFDDHZHSSZh8YmFP-pkjiFljSs__XfkU8ZdKK--dSZsJlqr9rHKI-zm4DGiRRIW9q8ICjA8eAcu_YpODmbd-qRDgZIprsoPwGl11Foe44van1yksxc834uG91g2XrZ-wvx5jPXATnHfGbRz6iDLB-rTlUd6EJ-E2_KAhnSsp4i_cWY4pkokcdAeR1SkNL9jW3eVTah8I"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Tượng Quan Âm Gỗ Trầm Lũa Rừng</h3>
+<p class="text-sm font-medium text-primary">8.900.000 ₫</p>
+</div>
+</div>
+<!-- Product 8 -->
+<div class="group flex flex-col justify-between">
+<div class="relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Refined golden-brown gelatin block of Cao Ban Long deer antler extract placed on an antique Vietnamese silk fabric tray." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCa3PvCPbtQCBJ6uZjSl6tbdAkwRETjMVTpllsZ0R05osmJLUtGPiQVJJzQbGqd9jjuqjlmxe30DT6tqdt0qSQs0P5F8F6kIALwdJ_LRo5jlBIdPP6AW369-CUC2QT1DDJJ4fs3PVAQsojEEFKMZi9GUnxuOdnj3t2X5MdjBXbn1POjUec-wibPybA1mcIjiYfflpHRFceDf7n-TxcvZ4NTna6Un2eaNo75fTw1RMuaQsSwuOQ78ZF5BQ5tFqQYRBNPAERjVHkkUDE"/>
+<span class="absolute top-2.5 left-2.5 bg-background/90 backdrop-blur-sm text-primary text-[10px] px-2 py-0.5 rounded tracking-wide border border-outline-variant/30">Video</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">Cao Ban Long Gạc Hươu Thượng Đẳng</h3>
+<p class="text-sm font-medium text-primary">2.150.000 ₫</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- 6. Video Showcase Section ("Góc Thước Phim Thực Tế") -->
+<section class="py-20 lg:py-28 border-t border-outline-variant/30 bg-surface-container-low">
+<div class="max-w-7xl mx-auto px-6 lg:px-12">
+<div class="max-w-xl mb-12">
+<h2 class="font-headline-lg text-2xl lg:text-3xl text-primary font-normal mb-2">Thước Phim Thực Tế</h2>
+<p class="font-body-md text-sm text-on-surface-variant font-light">Hình ảnh chân thực ghi lại quy trình chế tác và kiểm nghiệm dược liệu tại xưởng.</p>
+</div>
+<!-- Exactly 2 Side-by-Side Video Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12">
+<!-- Video 1 -->
+<div class="group cursor-pointer">
+<div class="relative aspect-video w-full overflow-hidden rounded bg-primary-container border border-outline-variant/40 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A master Vietnamese herbal artisan stirring a steaming bronze cauldron of thick boiling Cao Ngua Bach medicinal bone jelly." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA6bH4NELmhmOvwRSdTSkZggEO3RxVcz_dTpuvjFzIx8-vDG3blZT2aftu3MO2cz13Xo8ZDkDeNjmYNAL5lsospl1B326hKTxsbuSev3gvoiqvM0WL0WmfMZhSShJ3dA-Q4VElwYeh8Puc6PYDd_t6pJWteg1Ieo9qoUJs3M9lq2ZA7Lk4NKrUsF7aLqdP4u7omlHZg9l3Xy08ScHluM5GJWxIzeYIoNyenF_392dBRk18gdHeaNZACW53COYj1_VjE21cJjo7Jm1Y"/>
+<div class="absolute inset-0 bg-primary/20 flex items-center justify-center group-hover:bg-primary/10 transition-colors">
+<div class="w-12 h-12 rounded-full bg-surface-bright/90 backdrop-blur text-primary flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-2xl ml-0.5" data-icon="play_arrow">play_arrow</span>
+</div>
+</div>
+</div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors">
+            Quy trình nấu Cao Ngựa Bạch hạ thổ 7 ngày 7 đêm
+          </h3>
+</div>
+<!-- Video 2 -->
+<div class="group cursor-pointer">
+<div class="relative aspect-video w-full overflow-hidden rounded bg-primary-container border border-outline-variant/40 mb-4">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Close up shot of an artisan trimming a natural piece of wild Khanh Hoa agarwood driftwood, exposing glistening resin veins." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA9NlW6dzPMwwRMSrG1-jrNZUS6QSTHW8MKKQlBiLRXXIzy39q-VtYg113JuphmvAtdXnwS-B7xwmmUyStYNcG-kNK46jlKqcJtGLv7gXiWFnT9PYoq6QCk6DxPWDf7ww4mQjNYXFLhMF_UY6rWxK8mYtA_E-5MCO20nebOjTXmHKDqVae1A0YOdHzT15t5qWgV76Disg8VQrx2Px_zkafQJIy0VXiiSRZSbuATeBZ6xlC_D3qEDoz2MFosoksxXYqJxGfkymhahyg"/>
+<div class="absolute inset-0 bg-primary/20 flex items-center justify-center group-hover:bg-primary/10 transition-colors">
+<div class="w-12 h-12 rounded-full bg-surface-bright/90 backdrop-blur text-primary flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-2xl ml-0.5" data-icon="play_arrow">play_arrow</span>
+</div>
+</div>
+</div>
+<h3 class="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors">
+            Thử khói &amp; mùi thơm ngọt dịu của Khối Trầm Rực Tự Nhiên
+          </h3>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- 7. Floating Minimalist Button (Chat AI) -->
+<div class="fixed bottom-6 right-6 z-50">
+<button class="px-5 py-2.5 rounded-full bg-primary text-surface-bright text-xs tracking-wider font-medium hover:bg-tertiary-container shadow-md transition-all duration-200">
+    Chat AI
+  </button>
+</div>
+<!-- 8. Minimal, Airy 3-Column Footer -->
+<footer class="bg-background border-t border-outline-variant/40 pt-16 pb-12">
+<div class="max-w-7xl mx-auto px-6 lg:px-12">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-16 mb-16">
+<!-- Col 1: Brand Philosophy -->
+<div class="space-y-4">
+<h4 class="font-headline-sm text-lg text-primary font-normal">Trường Sơn Bảo Các</h4>
+<p class="font-body-sm text-xs text-on-surface-variant font-light leading-relaxed max-w-sm">
+          Kế thừa tinh hoa ngự y triều Nguyễn, bảo tồn giá trị dược liệu cổ truyền và phẩm vật tự nhiên dãy Trường Sơn vì sức khỏe trường thọ.
+        </p>
+</div>
+<!-- Col 2: Chuyên mục & Tra cứu -->
+<div class="space-y-4">
+<h4 class="text-xs uppercase tracking-widest text-primary font-medium">Chuyên Mục</h4>
+<ul class="space-y-2.5 text-xs text-on-surface-variant font-light">
+<li><a class="hover:text-primary transition-colors" href="#cao-duoc-lieu">Cao Dược Liệu</a></li>
+<li><a class="hover:text-primary transition-colors" href="#duoc-tuu">Rượu Thảo Dược Quý</a></li>
+<li><a class="hover:text-primary transition-colors" href="#tram-huong">Trầm Hương Rừng Già</a></li>
+<li><a class="hover:text-primary transition-colors" href="#tra-cuu">Tra Cứu Mã Kiểm Định</a></li>
+</ul>
+</div>
+<!-- Col 3: Liên hệ & Địa chỉ -->
+<div class="space-y-4">
+<h4 class="text-xs uppercase tracking-widest text-primary font-medium">Liên Hệ</h4>
+<div class="space-y-2 text-xs text-on-surface-variant font-light leading-relaxed">
+<p>Hà Nội: 88 Phố Thuốc Bắc, Q. Hoàn Kiếm</p>
+<p>Đà Nẵng: 124 Đường Bạch Đằng, Q. Hải Châu</p>
+<p class="pt-1 text-primary font-medium">Hotline: 0988.xxx.xxx</p>
+</div>
+</div>
+</div>
+<!-- Bottom Copyright -->
+<div class="pt-8 border-t border-outline-variant/30 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-outline">
+<p>© 2024 Trường Sơn Bảo Các — QACW. Bản quyền được bảo lưu.</p>
+<p>Chứng nhận Vệ sinh An toàn Thực phẩm Bộ Y Tế</p>
+</div>
+</div>
+</footer>
+</body></html>

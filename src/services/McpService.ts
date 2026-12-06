@@ -1,0 +1,712 @@
+import crypto from "node:crypto";
+import { getDb } from "@/db/database";
+import { ServiceError } from "@/lib/errors";
+import { formatVnd } from "@/lib/format";
+import { MCP_TOOLS_CATALOG } from "@/services/AdminService";
+import { getUserAiAddressContext } from "@/services/AuthService";
+import { getProductBySlug, listProducts } from "@/services/CatalogService";
+import {
+  getGeminiChatModel,
+  retrieveRelevantProducts,
+} from "@/services/EmbeddingService";
+import { createOrder, lookupOrderPublic } from "@/services/OrderService";
+import { previewVoucher } from "@/services/VoucherService";
+import {
+  compareProductOffers,
+  createRecurringRule,
+  getWallet,
+  listAgentDecisionLogs,
+  listRecurringRules,
+  manageRecurringRule,
+  placeCreditOrder,
+  runRecurringCycle,
+  topUpWallet,
+} from "@/services/AgentCommerceService";
+import type {
+  AgentCompareOffersResult,
+  AgentOrderSummary,
+  AgentPreference,
+  AgentRecurringRule,
+  AiChatResponse,
+  AiQuickOrderInput,
+  ChatMessage,
+  CreateOrderInput,
+  OrderSummary,
+  ProductSummary,
+} from "@/types/domain";
+
+const CHAT_ENABLED_TOOL_NAMES = new Set([
+  "list_products",
+  "create_order",
+  "compare_offers",
+  "get_wallet_balance",
+  "place_order_with_credits",
+  "create_recurring_rule",
+  "manage_recurring_rules",
+  "run_recurring_cycle",
+  "validate_voucher",
+]);
+
+function toGeminiSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(toGeminiSchema);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === "type" && typeof v === "string") {
+      out[k] = v.toUpperCase();
+    } else {
+      out[k] = toGeminiSchema(v);
+    }
+  }
+  return out;
+}
+
+const AGENT_GEMINI_TOOLS = MCP_TOOLS_CATALOG.filter((t) =>
+  CHAT_ENABLED_TOOL_NAMES.has(t.name),
+).map((t) => ({
+  name: t.name,
+  description: t.description,
+  parameters: toGeminiSchema(t.inputSchema),
+}));
+
+interface GeminiPart {
+  text?: string;
+  thought?: boolean;
+  thoughtSignature?: string;
+  functionCall?: {
+    name: string;
+    args?: Record<string, unknown>;
+  };
+  functionResponse?: {
+    name: string;
+    response: Record<string, unknown>;
+  };
+}
+
+interface GeminiContentTurn {
+  role: "user" | "model";
+  parts: GeminiPart[];
+}
+
+function recordMcpLog(
+  toolName: string,
+  requestSummary: string,
+  responseStatus: "OK" | "ERROR",
+  durationMs: number,
+): void {
+  try {
+    const db = getDb();
+    db.prepare(
+      `INSERT INTO mcp_logs (id, tool_name, request_summary, response_status, duration_ms, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      `mcp-${crypto.randomUUID().slice(0, 8)}`,
+      toolName,
+      requestSummary.slice(0, 200),
+      responseStatus,
+      Math.max(0, Math.round(durationMs)),
+      new Date().toISOString(),
+    );
+  } catch {
+    // Non-blocking audit log
+  }
+}
+
+interface GeminiToolExecResult {
+  text: string;
+  modelUsed: string;
+  mcpToolsCalled: string[];
+  comparison?: AgentCompareOffersResult;
+  createdRule?: AgentRecurringRule;
+  agentOrder?: AgentOrderSummary;
+  listedProducts?: ProductSummary[];
+}
+
+interface GeminiRawResponse {
+  candidates?: Array<{
+    content?: { role?: string; parts?: GeminiPart[] };
+  }>;
+}
+
+async function callGeminiWithFallback(
+  apiKey: string,
+  primaryModel: string,
+  bodyObj: Record<string, unknown>,
+): Promise<{ json: GeminiRawResponse; modelUsed: string }> {
+  const candidates = [
+    ...new Set([primaryModel, "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]),
+  ];
+
+  let lastErr: ServiceError | null = null;
+
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model,
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const maxAttempts = model === primaryModel ? 2 : 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyObj),
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Network error";
+        lastErr = new ServiceError(
+          "GEMINI_CHAT_NETWORK_ERROR",
+          `Không kết nối được Gemini API (${model}): ${msg}`,
+          502,
+        );
+        break;
+      }
+
+      const rawBody = await res.text();
+      if (res.ok) {
+        return {
+          json: JSON.parse(rawBody) as GeminiRawResponse,
+          modelUsed: model,
+        };
+      }
+
+      let apiErrMsg = rawBody;
+      try {
+        const parsed = JSON.parse(rawBody) as { error?: { message?: string } };
+        if (parsed.error?.message) apiErrMsg = parsed.error.message;
+      } catch {
+        // keep raw text
+      }
+
+      lastErr = new ServiceError(
+        "GEMINI_CHAT_API_ERROR",
+        `Gemini Chat API lỗi HTTP ${res.status} (${model}): ${apiErrMsg}`,
+        res.status >= 400 && res.status < 600 ? res.status : 502,
+      );
+
+      if (res.status !== 503 && res.status !== 429) {
+        throw lastErr;
+      }
+
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    }
+  }
+
+  throw lastErr ?? new ServiceError("GEMINI_CHAT_API_ERROR", "Không gọi được Gemini API.", 503);
+}
+
+async function generateGeminiRagReply(
+  userMessage: string,
+  history: ChatMessage[],
+  ragContext: string,
+  userAddressContext?: string,
+  userId?: string,
+): Promise<GeminiToolExecResult> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new ServiceError(
+      "GEMINI_NOT_CONFIGURED",
+      "Chưa cấu hình GEMINI_API_KEY trong .env.local.",
+      503,
+    );
+  }
+
+  let activeModel = getGeminiChatModel();
+
+  const systemPrompt = [
+    "Bạn là Trợ lý AI tư vấn sản phẩm & Agent Commerce của NULLH2O Gear (Chuyên Pad chuột & Phụ kiện Desk Setup).",
+    "NGUYÊN TẮC BẮT BUỘC:",
+    "1. Chỉ tư vấn dựa trên NGỮ CẢNH SẢN PHẨM THẬT từ RAG DB, lịch sử hội thoại (`[Sản phẩm đã gợi ý: ...]`) hoặc kết quả gọi MCP tools. Tuyệt đối không bịa đặt sản phẩm hay giá tiền.",
+    "2. Báo giá chính xác bằng VND (ví dụ: 55.000 ₫, 139.000 ₫), nêu rõ kích cỡ, chất liệu, màu sắc/họa tiết, tồn kho và câu trả lời đầy đủ, KHÔNG cắt cụt ý.",
+    "3. TƯ VẤN THEO SỞ THÍCH & ĐỌC KỸ LỊCH SỬ HỘI THOẠI: Nếu khách mô tả gu/sở thích (màu nền xanh/cam/hồng, con vật mèo/hổ/corgi, phong cách cute/chibi/tối giản, kích cỡ 26x21/45x40/80x30/90x40, chơi game hay văn phòng, ngân sách), hãy đối chiếu đúng sản phẩm phù hợp nhất trong RAG/DB (`list_products` nếu cần tìm thêm). Nếu khách nhắc tới sản phẩm ở lượt trước (ví dụ: 'mẫu 55000', 'bản deskmat', 'đặt nó hàng tuần'), hãy lấy đúng `id` sản phẩm từ `[Sản phẩm đã gợi ý: ...]`.",
+    "4. CHỦ ĐỘNG GỌI MCP TOOLS: Hệ thống có sẵn Agent Commerce & Voucher MCP tools (`compare_offers`, `get_wallet_balance`, `validate_voucher`, `place_order_with_credits`, `create_order`, `create_recurring_rule`, `manage_recurring_rules`, `run_recurring_cycle`):",
+    "   - Nếu khách nhập mã voucher khi hỏi mua hoặc đặt hàng (Credit hoặc COD/chuyển khoản), hãy gọi `validate_voucher` để kiểm tra mức giảm, rồi truyền `voucherCode` vào `place_order_with_credits` hoặc `create_order` (lưu ý mỗi voucher chỉ dùng 1 lần). Nếu khách chuẩn bị đặt hàng mà chưa gửi mã voucher, hãy nhắc nhẹ khách có thể nhập mã voucher (nếu có) ngay trong chat hoặc trong form đặt hàng.",
+    "   - Khi khách muốn so sánh shop, mua theo giá tốt/uy tín/giao nhanh, hoặc đặt mua định kỳ ('hàng tuần' => intervalDays=7, 'hàng tháng' => intervalDays=30), HÃY GỌI NGAY `compare_offers` (với preference='cheapest' nếu khách đòi giá tốt, hoặc 'balanced'), kiểm tra `get_wallet_balance` nếu cần, và GỌI NGAY `create_recurring_rule` (với `maxTotalVnd` hợp lý, ví dụ bằng ~110%-115% giá tổng tốt nhất từ `compare_offers`, hoặc đúng ngân sách khách nêu) hoặc `place_order_with_credits` theo đúng yêu cầu khách — đừng chỉ giải thích suông!",
+    "   - Không tự ý gọi `place_order_with_credits` trừ khi khách xác nhận mua ngay; nếu khách nói 'muốn đặt nó hàng tuần nếu có giá tốt', hãy gọi `compare_offers` + `create_recurring_rule` (không tự trừ tiền mua ngay trừ khi khách bảo 'mua ngay lần đầu luôn').",
+    "5. Nếu khách cần tra cứu đơn hàng, hướng dẫn khách dùng mã đơn (QACW-...) và số điện thoại tại /tra-cuu.",
+    "6. Nếu khách hỏi về địa chỉ giao hàng đã lưu của họ, chỉ trả lời đúng theo NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP bên dưới.",
+    "7. Trả lời bằng tiếng Việt trang nhã, rõ ràng, trình bày mạch lạc đầy đủ các shop đã so sánh hoặc lịch tự mua vừa tạo.",
+    ...(userAddressContext
+      ? ["", "=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===", userAddressContext]
+      : []),
+    "",
+    "=== NGỮ CẢNH SẢN PHẨM TRUY XUẤT TỪ RAG DB CHO CÂU HỎI HIỆN TẠI ===",
+    ragContext,
+  ].join("\n");
+
+  const contents: GeminiContentTurn[] = [
+    ...history.slice(-8).map((h) => ({
+      role: (h.role === "assistant" ? "model" : "user") as "user" | "model",
+      parts: [{ text: h.content }],
+    })),
+    {
+      role: "user",
+      parts: [{ text: userMessage }],
+    },
+  ];
+
+  const mcpToolsCalled: string[] = [];
+  let capturedComparison: AgentCompareOffersResult | undefined;
+  let capturedRule: AgentRecurringRule | undefined;
+  let capturedOrder: AgentOrderSummary | undefined;
+  let capturedListedProducts: ProductSummary[] | undefined;
+
+  for (let round = 0; round < 5; round += 1) {
+    const { json, modelUsed } = await callGeminiWithFallback(apiKey, activeModel, {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      tools: [{ functionDeclarations: AGENT_GEMINI_TOOLS }],
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: 4096,
+      },
+    });
+    activeModel = modelUsed;
+
+    const candidateParts = json.candidates?.[0]?.content?.parts ?? [];
+    const functionCallParts = candidateParts.filter(
+      (p): p is GeminiPart & { functionCall: { name: string; args?: Record<string, unknown> } } =>
+        Boolean(p.functionCall?.name),
+    );
+
+    if (functionCallParts.length === 0) {
+      const rawText = candidateParts
+        .filter((p) => typeof p.text === "string" && !p.thought)
+        .map((p) => p.text ?? "")
+        .join("")
+        .trim();
+      const text = rawText.replace(/\n?\[Sản phẩm đã gợi ý:[^\]]*\]\s*$/g, "").trim();
+
+      if (!text) {
+        throw new ServiceError(
+          "GEMINI_CHAT_EMPTY",
+          `Gemini Chat API (${activeModel}) không trả về nội dung câu trả lời.`,
+          502,
+        );
+      }
+
+      return {
+        text,
+        modelUsed: activeModel,
+        mcpToolsCalled,
+        comparison: capturedComparison,
+        createdRule: capturedRule,
+        agentOrder: capturedOrder,
+        listedProducts: capturedListedProducts,
+      };
+    }
+
+    // Preserve model turn verbatim (including thoughtSignature if present)
+    contents.push({
+      role: "model",
+      parts: candidateParts,
+    });
+
+    const responseParts: GeminiPart[] = [];
+    for (const fcPart of functionCallParts) {
+      const toolName = fcPart.functionCall.name;
+      const rawArgs = fcPart.functionCall.args ?? {};
+      const toolArgs: Record<string, unknown> = {
+        ...rawArgs,
+        ...(userId ? { userId } : {}),
+      };
+
+      const rpcRes = handleMcpJsonRpc({
+        jsonrpc: "2.0",
+        id: `gemini-fn-${round}-${mcpToolsCalled.length + 1}`,
+        method: "tools/call",
+        params: {
+          name: toolName,
+          arguments: toolArgs,
+        },
+      });
+
+      mcpToolsCalled.push(toolName);
+
+      if (rpcRes.error) {
+        responseParts.push({
+          functionResponse: {
+            name: toolName,
+            response: { error: rpcRes.error.message },
+          },
+        });
+        continue;
+      }
+
+      const structured = (rpcRes.result as { structuredContent?: unknown } | undefined)
+        ?.structuredContent;
+
+      if (toolName === "compare_offers" && structured) {
+        capturedComparison = structured as AgentCompareOffersResult;
+      } else if (toolName === "create_recurring_rule" && structured) {
+        capturedRule = structured as AgentRecurringRule;
+      } else if (toolName === "place_order_with_credits" && structured) {
+        const orderRes = structured as { order?: AgentOrderSummary };
+        if (orderRes.order) capturedOrder = orderRes.order;
+      } else if (toolName === "list_products" && Array.isArray(structured)) {
+        capturedListedProducts = structured as ProductSummary[];
+      }
+
+      responseParts.push({
+        functionResponse: {
+          name: toolName,
+          response: { result: structured ?? null },
+        },
+      });
+    }
+
+    contents.push({
+      role: "user",
+      parts: responseParts,
+    });
+  }
+
+  throw new ServiceError(
+    "GEMINI_TOOL_LOOP_LIMIT",
+    "Trợ lý AI vượt quá giới hạn vòng gọi công cụ.",
+    502,
+  );
+}
+
+export async function chatWithHerbalist(
+  message: string,
+  history?: ChatMessage[],
+  quickOrder?: AiQuickOrderInput,
+  userId?: string,
+): Promise<AiChatResponse> {
+  if (quickOrder) {
+    const rpcRes = handleMcpJsonRpc({
+      jsonrpc: "2.0",
+      id: `ai-chat-${Date.now()}`,
+      method: "tools/call",
+      params: {
+        name: "create_order",
+        arguments: {
+          customerName: quickOrder.customerName,
+          customerPhone: quickOrder.customerPhone,
+          shippingAddress: quickOrder.shippingAddress,
+          paymentMethod: quickOrder.paymentMethod ?? "COD",
+          note: quickOrder.note || "Đặt trực tiếp qua Trợ lý AI",
+          items: quickOrder.items,
+          userId,
+          voucherCode: quickOrder.voucherCode,
+        },
+      },
+    });
+
+    if (rpcRes.error) {
+      throw new ServiceError("MCP_ORDER_ERROR", rpcRes.error.message, 400);
+    }
+
+    const resultObj = rpcRes.result as { structuredContent?: OrderSummary } | undefined;
+    const createdOrder = resultObj?.structuredContent;
+    if (!createdOrder) {
+      throw new ServiceError("MCP_ORDER_ERROR", "Không nhận được kết quả tạo đơn từ MCP.", 500);
+    }
+
+    const voucherLine =
+      createdOrder.voucherCode && createdOrder.discountVnd && createdOrder.discountVnd > 0
+        ? `\n• Voucher áp dụng (${createdOrder.voucherCode}): -${formatVnd(createdOrder.discountVnd)}`
+        : "";
+
+    return {
+      reply: `Tôi đã tiếp nhận và tạo đơn hàng thành công!\n• Mã đơn: ${createdOrder.orderCode}\n• Sản phẩm: ${createdOrder.itemsSummary}${voucherLine}\n• Tổng thanh toán: ${formatVnd(createdOrder.totalVnd)}\n\nQuý khách có thể bấm nút bên dưới để theo dõi tiến độ đơn hàng bất kỳ lúc nào.`,
+      suggestedProducts: [],
+      createdOrderCode: createdOrder.orderCode,
+      createdOrder,
+      mcpToolUsed: "Đặt hàng qua Trợ lý AI",
+      ragMode: "mcp-order",
+    };
+  }
+
+  const cleanMsg = message?.trim() ?? "";
+  if (!cleanMsg) {
+    throw new ServiceError("VALIDATION_ERROR", "Vui lòng nhập nội dung câu hỏi tư vấn.", 400);
+  }
+
+  const startedAt = Date.now();
+  try {
+    const { results: ragHits, ragMode } = await retrieveRelevantProducts(cleanMsg, 3);
+    const suggestedProducts = ragHits.map((r) => r.product);
+    const ragContext = ragHits
+      .map(
+        (r, idx) =>
+          `[${idx + 1}] (score=${r.score}, vector=${r.provider})\n${r.chunkText}`,
+      )
+      .join("\n\n");
+
+    const userAddrCtx = getUserAiAddressContext(userId);
+    const geminiRes = await generateGeminiRagReply(
+      cleanMsg,
+      history ?? [],
+      ragContext,
+      userAddrCtx,
+      userId,
+    );
+
+    const isAgentCommerceAction = Boolean(
+      geminiRes.comparison || geminiRes.createdRule || geminiRes.agentOrder,
+    );
+    const finalSuggestedProducts = isAgentCommerceAction
+      ? geminiRes.comparison?.product
+        ? [geminiRes.comparison.product]
+        : []
+      : geminiRes.listedProducts && geminiRes.listedProducts.length > 0
+        ? geminiRes.listedProducts.slice(0, 3)
+        : suggestedProducts;
+
+    const toolsTag =
+      geminiRes.mcpToolsCalled.length > 0
+        ? ` + MCP[${geminiRes.mcpToolsCalled.join(",")}]`
+        : "";
+
+    recordMcpLog(
+      `gemini_rag_chat:${geminiRes.modelUsed}`,
+      `q="${cleanMsg.slice(0, 60)}" tools=${geminiRes.mcpToolsCalled.join(",") || "rag"} top=${finalSuggestedProducts.map((p) => p.slug).join(",")}`,
+      "OK",
+      Date.now() - startedAt,
+    );
+
+    return {
+      reply: geminiRes.text,
+      suggestedProducts: finalSuggestedProducts,
+      mcpToolUsed: `RAG (${ragMode})${toolsTag} + ${geminiRes.modelUsed}`,
+      ragMode,
+      comparison: geminiRes.comparison,
+      createdRule: geminiRes.createdRule,
+      agentOrder: geminiRes.agentOrder,
+      mcpToolsCalled: geminiRes.mcpToolsCalled,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Lỗi Chat AI / RAG";
+    recordMcpLog("gemini_rag_chat", msg, "ERROR", Date.now() - startedAt);
+    throw err;
+  }
+}
+
+export interface JsonRpcRequest {
+  jsonrpc?: string;
+  id?: string | number | null;
+  method?: string;
+  params?: Record<string, unknown>;
+}
+
+export function handleMcpJsonRpc(req: JsonRpcRequest): {
+  jsonrpc: "2.0";
+  id: string | number | null;
+  result?: unknown;
+  error?: { code: number; message: string };
+} {
+  const id = req.id ?? null;
+  const method = req.method?.trim();
+  const startedAt = Date.now();
+
+  if (!method) {
+    return {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32600, message: "Invalid Request: missing method" },
+    };
+  }
+
+  if (method === "initialize") {
+    recordMcpLog("initialize", "MCP handshake", "OK", Date.now() - startedAt);
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion: "2024-11-05",
+        serverInfo: {
+          name: "qacw-truong-son-bao-cac-mcp",
+          version: "1.0.0",
+        },
+        capabilities: { tools: {} },
+      },
+    };
+  }
+
+  if (method === "tools/list") {
+    recordMcpLog("tools/list", "Discover MCP tools", "OK", Date.now() - startedAt);
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: { tools: MCP_TOOLS_CATALOG },
+    };
+  }
+
+  if (method === "tools/call") {
+    const params = req.params ?? {};
+    const toolName = String(params.name ?? "");
+    const args = (params.arguments ?? {}) as Record<string, unknown>;
+
+    try {
+      let data: unknown;
+      if (toolName === "list_products") {
+        data = listProducts({
+          query: typeof args.query === "string" ? args.query : undefined,
+          category: typeof args.category === "string" ? args.category : undefined,
+          videoOnly: Boolean(args.videoOnly),
+        });
+      } else if (toolName === "get_product") {
+        data = getProductBySlug(String(args.slug ?? ""));
+      } else if (toolName === "create_order") {
+        const voucherCodeArg = args.voucherCode ?? args.voucher_code;
+        const orderInput: CreateOrderInput = {
+          customerName: String(args.customerName ?? ""),
+          customerPhone: String(args.customerPhone ?? ""),
+          shippingAddress: String(args.shippingAddress ?? ""),
+          paymentMethod:
+            args.paymentMethod === "BANK_TRANSFER" ? "BANK_TRANSFER" : "COD",
+          items: Array.isArray(args.items)
+            ? (args.items as Array<{ productId: string; quantity: number }>)
+            : [],
+          channel: "AI MCP",
+          note: typeof args.note === "string" ? args.note : "Đơn tạo qua MCP tool",
+          userId: typeof args.userId === "string" ? args.userId : undefined,
+          voucherCode: typeof voucherCodeArg === "string" ? voucherCodeArg : undefined,
+        };
+        data = createOrder(orderInput);
+      } else if (toolName === "lookup_order") {
+        data = lookupOrderPublic(String(args.orderCode ?? ""), String(args.phone ?? ""));
+      } else if (toolName === "compare_offers") {
+        const prefRaw = typeof args.preference === "string" ? args.preference : undefined;
+        const validPrefs: AgentPreference[] = [
+          "balanced",
+          "cheapest",
+          "highest_trust",
+          "fastest",
+        ];
+        const preference = validPrefs.includes(prefRaw as AgentPreference)
+          ? (prefRaw as AgentPreference)
+          : undefined;
+        const minR = args.minRating ?? args.min_rating;
+        const maxT = args.maxTotalVnd ?? args.max_total_vnd ?? args.max_total_price;
+        data = compareProductOffers(String(args.productId ?? args.product_id ?? args.slug ?? ""), {
+          preference,
+          minRating: minR != null ? Number(minR) : undefined,
+          maxTotalVnd: maxT != null ? Number(maxT) : undefined,
+        });
+      } else if (toolName === "get_wallet_balance") {
+        const uid = args.userId ?? args.user_id;
+        data = getWallet(typeof uid === "string" ? uid : undefined);
+      } else if (toolName === "topup_wallet") {
+        const uid = args.userId ?? args.user_id;
+        const amt = args.amountVnd ?? args.amount_vnd ?? args.amount;
+        data = topUpWallet(
+          typeof uid === "string" ? uid : undefined,
+          Number(amt),
+          typeof args.note === "string" ? args.note : undefined,
+        );
+      } else if (toolName === "place_order_with_credits") {
+        const uid = args.userId ?? args.user_id;
+        const idem = args.idempotencyKey ?? args.idempotency_key;
+        const reason = args.decisionReason ?? args.decision_reason;
+        const voucherCodeArg = args.voucherCode ?? args.voucher_code;
+        data = placeCreditOrder({
+          userId: typeof uid === "string" ? uid : undefined,
+          offerId: String(args.offerId ?? args.offer_id ?? ""),
+          quantity: args.quantity != null ? Number(args.quantity) : undefined,
+          idempotencyKey: typeof idem === "string" ? idem : undefined,
+          source: "MANUAL_CREDIT",
+          decisionReason: typeof reason === "string" ? reason : undefined,
+          voucherCode: typeof voucherCodeArg === "string" ? voucherCodeArg : undefined,
+        });
+      } else if (toolName === "create_recurring_rule") {
+        const prefRaw = typeof args.preference === "string" ? args.preference : undefined;
+        const validPrefs: AgentPreference[] = [
+          "balanced",
+          "cheapest",
+          "highest_trust",
+          "fastest",
+        ];
+        const preference = validPrefs.includes(prefRaw as AgentPreference)
+          ? (prefRaw as AgentPreference)
+          : undefined;
+        const uid = args.userId ?? args.user_id;
+        const interval = args.intervalDays ?? args.interval_days;
+        const maxT = args.maxTotalVnd ?? args.max_total_vnd ?? args.max_total_price;
+        const minR = args.minRating ?? args.min_rating;
+        data = createRecurringRule({
+          userId: typeof uid === "string" ? uid : undefined,
+          productId: String(args.productId ?? args.product_id ?? ""),
+          quantity: args.quantity != null ? Number(args.quantity) : undefined,
+          intervalDays: interval != null ? Number(interval) : undefined,
+          maxTotalVnd: Number(maxT),
+          minRating: minR != null ? Number(minR) : undefined,
+          preference,
+        });
+      } else if (toolName === "manage_recurring_rules") {
+        const action = typeof args.action === "string" ? args.action : "list";
+        const uid = args.userId ?? args.user_id;
+        if (action === "list") {
+          data = listRecurringRules(typeof uid === "string" ? uid : undefined);
+        } else if (action === "pause" || action === "resume" || action === "cancel") {
+          data = manageRecurringRule(String(args.ruleId ?? args.rule_id ?? ""), action);
+        } else {
+          throw new ServiceError(
+            "VALIDATION_ERROR",
+            `Hành động không hợp lệ: ${action}`,
+            400,
+          );
+        }
+      } else if (toolName === "run_recurring_cycle") {
+        const cyc = args.cycleKey ?? args.cycle_key;
+        data = runRecurringCycle(
+          String(args.ruleId ?? args.rule_id ?? ""),
+          typeof cyc === "string" ? cyc : undefined,
+        );
+      } else if (toolName === "validate_voucher") {
+        const vCode = args.code ?? args.voucherCode ?? args.voucher_code;
+        const sub = args.subtotalVnd ?? args.subtotal_vnd ?? 0;
+        data = previewVoucher(String(vCode ?? ""), Number(sub));
+      } else if (toolName === "get_decision_logs") {
+        const uid = args.userId ?? args.user_id;
+        data = listAgentDecisionLogs(typeof uid === "string" ? uid : undefined);
+      } else {
+        recordMcpLog(
+          toolName || "unknown",
+          "Unknown tool",
+          "ERROR",
+          Date.now() - startedAt,
+        );
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32601, message: `Unknown MCP tool: ${toolName}` },
+        };
+      }
+
+      recordMcpLog(
+        toolName,
+        JSON.stringify(args),
+        "OK",
+        Date.now() - startedAt,
+      );
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+          structuredContent: data,
+        },
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Tool execution failed";
+      recordMcpLog(toolName, msg, "ERROR", Date.now() - startedAt);
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32000, message: msg },
+      };
+    }
+  }
+
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `Method not found: ${method}` },
+  };
+}

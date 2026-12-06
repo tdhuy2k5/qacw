@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+
+<html class="light" lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Bảng Điều Khiển Chủ Shop QACW — Trường Sơn Bảo Các</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&amp;family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary": "#7b5900",
+            "on-tertiary-container": "#749284",
+            "surface": "#fcf9f2",
+            "on-primary-container": "#7a9081",
+            "on-secondary-fixed-variant": "#5d4200",
+            "outline": "#737873",
+            "error": "#ba1a1a",
+            "surface-container": "#f0eee7",
+            "inverse-primary": "#b5ccbc",
+            "background": "#fcf9f2",
+            "on-primary-fixed": "#0b1f15",
+            "primary-fixed": "#d0e8d7",
+            "on-tertiary-fixed-variant": "#304c41",
+            "tertiary": "#00120b",
+            "error-container": "#ffdad6",
+            "surface-container-lowest": "#ffffff",
+            "tertiary-fixed": "#caeada",
+            "on-tertiary-fixed": "#032017",
+            "primary-fixed-dim": "#b5ccbc",
+            "surface-dim": "#dcdad3",
+            "on-secondary": "#ffffff",
+            "secondary-fixed-dim": "#f0bf5c",
+            "outline-variant": "#c2c8c2",
+            "secondary-fixed": "#ffdea4",
+            "on-surface": "#1c1c18",
+            "inverse-on-surface": "#f3f0e9",
+            "on-primary-fixed-variant": "#374b3f",
+            "on-error-container": "#93000a",
+            "tertiary-fixed-dim": "#aecebe",
+            "surface-container-highest": "#e5e2db",
+            "surface-tint": "#4e6356",
+            "on-background": "#1c1c18",
+            "secondary-container": "#fcca66",
+            "on-secondary-container": "#755400",
+            "inverse-surface": "#31312c",
+            "primary": "#011209",
+            "on-error": "#ffffff",
+            "on-surface-variant": "#424844",
+            "surface-container-low": "#f6f3ec",
+            "on-tertiary": "#ffffff",
+            "surface-bright": "#fcf9f2",
+            "surface-container-high": "#ebe8e1",
+            "surface-variant": "#e5e2db",
+            "on-primary": "#ffffff",
+            "tertiary-container": "#0c291f",
+            "on-secondary-fixed": "#261900",
+            "primary-container": "#14281d"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-xl": "2.5rem",
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "margin": "3rem",
+            "gutter": "1.5rem",
+            "space-sm": "0.5rem",
+            "gutter-mobile": "1rem",
+            "margin-mobile": "1.25rem"
+          },
+          "fontFamily": {
+            "label-sm": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "headline-md": ["Playfair Display"],
+            "label-md": ["Be Vietnam Pro"],
+            "body-md": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "display-hero": ["Playfair Display"],
+            "headline-sm": ["Playfair Display"],
+            "headline-lg": ["Playfair Display"],
+            "display-hero-mobile": ["Playfair Display"],
+            "body-sm": ["Be Vietnam Pro"],
+            "caption": ["Be Vietnam Pro"],
+            "mono": ["JetBrains Mono", "monospace"]
+          },
+          "fontSize": {
+            "label-sm": ["11px", {"lineHeight": "14px", "letterSpacing": "0.12em", "fontWeight": "600"}],
+            "headline-lg-mobile": ["28px", {"lineHeight": "36px", "fontWeight": "600"}],
+            "headline-md": ["28px", {"lineHeight": "36px", "fontWeight": "500"}],
+            "label-md": ["13px", {"lineHeight": "18px", "letterSpacing": "0.08em", "fontWeight": "600"}],
+            "body-md": ["15px", {"lineHeight": "24px", "fontWeight": "400"}],
+            "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}],
+            "display-hero": ["56px", {"lineHeight": "64px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+            "headline-sm": ["22px", {"lineHeight": "30px", "fontWeight": "600"}],
+            "headline-lg": ["40px", {"lineHeight": "48px", "fontWeight": "500"}],
+            "display-hero-mobile": ["36px", {"lineHeight": "44px", "letterSpacing": "0em", "fontWeight": "600"}],
+            "body-sm": ["13px", {"lineHeight": "20px", "fontWeight": "400"}],
+            "caption": ["12px", {"lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "400"}]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .gold-filigree-border {
+      border: 1px solid rgba(200, 155, 60, 0.28);
+    }
+    .gold-filigree-card {
+      border: 1px solid rgba(200, 155, 60, 0.25);
+      background: #fdfbf7;
+      box-shadow: 0 4px 20px -2px rgba(20, 40, 29, 0.04);
+    }
+    .gold-filigree-card:hover {
+      border-color: rgba(200, 155, 60, 0.45);
+      box-shadow: 0 10px 28px -4px rgba(20, 40, 29, 0.08);
+    }
+    .regal-divider {
+      background: linear-gradient(90deg, transparent 0%, rgba(200, 155, 60, 0.4) 50%, transparent 100%);
+      height: 1px;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f0eee7;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #c2c8c2;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface antialiased min-h-screen selection:bg-secondary-fixed selection:text-on-secondary-fixed">
+<!-- ==================== 1. TOP BAR & ADMIN HEADER ==================== -->
+<header class="bg-primary-container text-surface sticky top-0 z-50 shadow-md"><div class="max-w-[1400px] mx-auto px-6 lg:px-10 h-16 flex items-center justify-between border-b border-white/10"><div class="flex items-center space-x-8"><div class="font-headline-sm text-lg text-surface tracking-wide font-semibold">Trường Sơn Bảo Các <span class="text-secondary-fixed/70 text-sm font-normal font-body-md ml-1">| Quản Trị</span></div><nav aria-label="Phân hệ quản trị" class="flex space-x-2"><button class="px-3 py-1.5 rounded text-sm font-medium bg-white/10 text-secondary-fixed">Đơn hàng</button><button class="px-3 py-1.5 rounded text-sm font-medium text-surface/70 hover:text-surface hover:bg-white/5 transition-colors">Sản phẩm</button><button class="px-3 py-1.5 rounded text-sm font-medium text-surface/70 hover:text-surface hover:bg-white/5 transition-colors">AI / MCP</button></nav></div><div class="flex items-center space-x-6 text-sm"><a class="text-surface/80 hover:text-white transition-colors text-body-sm" href="/">Về Cửa Hàng</a><div class="h-4 w-px bg-white/20"></div><div class="text-surface font-medium text-body-sm">Lương Y Trường Viên</div></div></div></header>
+<!-- ==================== MAIN CONTENT CANVAS ==================== -->
+<main class="max-w-[1400px] mx-auto px-6 lg:px-10 py-8 space-y-8">
+<!-- ==================== 2. KPI SUMMARY STRIP ==================== -->
+<section><div class="grid grid-cols-2 lg:grid-cols-4 gap-4"><div class="bg-surface-container-lowest p-5 rounded-lg border border-outline-variant/50"><div class="text-xs text-on-surface-variant uppercase tracking-wider font-label-sm mb-1">Tổng đơn</div><div class="font-headline-md text-3xl font-semibold text-primary">14</div></div><div class="bg-surface-container-lowest p-5 rounded-lg border border-outline-variant/50"><div class="text-xs text-on-surface-variant uppercase tracking-wider font-label-sm mb-1">Đặt Web</div><div class="font-headline-md text-3xl font-semibold text-primary">6</div></div><div class="bg-surface-container-lowest p-5 rounded-lg border border-outline-variant/50"><div class="text-xs text-on-surface-variant uppercase tracking-wider font-label-sm mb-1">Zalo</div><div class="font-headline-md text-3xl font-semibold text-primary">5</div></div><div class="bg-surface-container-lowest p-5 rounded-lg border border-outline-variant/50"><div class="text-xs text-on-surface-variant uppercase tracking-wider font-label-sm mb-1">AI Chat</div><div class="font-headline-md text-3xl font-semibold text-primary">3</div></div></div></section>
+<!-- ==================== 3. ORDERS MANAGEMENT HUB ==================== -->
+<section class="space-y-4"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2"><div class="flex items-baseline gap-3"><h2 class="font-headline-sm text-xl font-semibold text-primary">Danh Sách Đơn Hàng</h2><span class="text-sm text-on-surface-variant">14 đơn hôm nay</span></div><div class="flex items-center gap-3"><div class="relative min-w-[280px]"><input class="w-full pl-3 pr-3 py-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-lowest text-body-sm focus:border-secondary focus:ring-1 focus:ring-secondary outline-none" placeholder="Tìm kiếm mã đơn, tên khách, số điện thoại..." type="text"/></div><select class="py-1.5 px-3 rounded-lg border border-outline-variant/60 bg-surface-container-lowest text-body-sm focus:border-secondary outline-none"><option value="all">Tất cả trạng thái</option><option value="new">Mới tiếp nhận</option><option value="confirmed">Đã xác nhận</option><option value="shipping">Đang giao hàng</option></select><button class="px-3.5 py-1.5 rounded-lg border border-outline-variant hover:bg-surface-container text-body-sm font-medium text-on-surface transition-colors whitespace-nowrap">Xuất file</button></div></div><div class="bg-surface-container-lowest rounded-lg border border-outline-variant/40 overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-left border-collapse text-body-sm"><thead class="bg-surface-container-low border-b border-outline-variant/40 text-xs font-semibold text-on-surface-variant"><th class="py-3 px-4">Mã đơn</th><th class="py-3 px-4">Kênh</th><th class="py-3 px-4">Khách &amp; SĐT</th><th class="py-3 px-4">Dược phẩm tóm tắt</th><th class="py-3 px-4 text-right">Tổng tiền</th><th class="py-3 px-4">Thanh toán</th><th class="py-3 px-4">Trạng thái</th><th class="py-3 px-4 text-right">Thao tác</th></thead><tbody class="divide-y divide-outline-variant/30"><tr class="hover:bg-surface-container/50 transition-colors"><td class="py-3 px-4 font-mono font-medium text-xs text-primary">QACW-20261116-8421</td><td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">AI MCP</span></td><td class="py-3 px-4"><div class="font-medium text-primary">Bác Nguyễn Hoàng Nam</div><div class="text-xs text-on-surface-variant">0913.xxx.892</div></td><td class="py-3 px-4 text-xs text-on-surface">Cao Ngựa Bạch Bắc Kạn x1</td><td class="py-3 px-4 text-right font-medium text-primary">1.350.000 ₫</td><td class="py-3 px-4"><span class="text-xs text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">Đã chuyển khoản</span></td><td class="py-3 px-4"><span class="text-xs text-amber-800 bg-amber-50 px-2 py-0.5 rounded">Đã xác nhận</span></td><td class="py-3 px-4 text-right"><a class="text-xs font-medium text-secondary hover:underline" href="https://zalo.me/0913892000" target="_blank">Nhắn Zalo</a></td></tr><tr class="hover:bg-surface-container/50 transition-colors"><td class="py-3 px-4 font-mono font-medium text-xs text-primary">QACW-20261116-8420</td><td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">Zalo</span></td><td class="py-3 px-4"><div class="font-medium text-primary">Chị Trần Thùy Linh</div><div class="text-xs text-on-surface-variant">0988.xxx.415</div></td><td class="py-3 px-4 text-xs text-on-surface">Rượu Sâm Ngọc Linh x1</td><td class="py-3 px-4 text-right font-medium text-primary">3.800.000 ₫</td><td class="py-3 px-4"><span class="text-xs text-red-800 bg-red-50 px-2 py-0.5 rounded">Chưa thanh toán - COD</span></td><td class="py-3 px-4"><span class="text-xs text-blue-800 bg-blue-50 px-2 py-0.5 rounded">Mới tiếp nhận</span></td><td class="py-3 px-4 text-right"><a class="text-xs font-medium text-secondary hover:underline" href="https://zalo.me/0988415000" target="_blank">Nhắn Zalo</a></td></tr><tr class="hover:bg-surface-container/50 transition-colors"><td class="py-3 px-4 font-mono font-medium text-xs text-primary">QACW-20261116-8419</td><td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200">Web</span></td><td class="py-3 px-4"><div class="font-medium text-primary">Anh Vũ Đình Cường</div><div class="text-xs text-on-surface-variant">0904.xxx.321</div></td><td class="py-3 px-4 text-xs text-on-surface">Trầm Hương &amp; Cao Mèo</td><td class="py-3 px-4 text-right font-medium text-primary">2.930.000 ₫</td><td class="py-3 px-4"><span class="text-xs text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">Đã cọc 500k</span></td><td class="py-3 px-4"><span class="text-xs text-purple-900 bg-purple-50 px-2 py-0.5 rounded">Đang giao hỏa tốc</span></td><td class="py-3 px-4 text-right"><a class="text-xs font-medium text-secondary hover:underline" href="https://zalo.me/0904321000" target="_blank">Nhắn Zalo</a></td></tr><tr class="hover:bg-surface-container/50 transition-colors"><td class="py-3 px-4 font-mono font-medium text-xs text-primary">QACW-20261116-8418</td><td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">AI MCP</span></td><td class="py-3 px-4"><div class="font-medium text-primary">Bác Đỗ Khắc Khiêm</div><div class="text-xs text-on-surface-variant">0972.xxx.668</div></td><td class="py-3 px-4 text-xs text-on-surface">Cao Ban Long x1</td><td class="py-3 px-4 text-right font-medium text-primary">2.150.000 ₫</td><td class="py-3 px-4"><span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">Chưa thanh toán</span></td><td class="py-3 px-4"><span class="text-xs text-blue-800 bg-blue-50 px-2 py-0.5 rounded">Mới tiếp nhận</span></td><td class="py-3 px-4 text-right"><a class="text-xs font-medium text-secondary hover:underline" href="https://zalo.me/0972668000" target="_blank">Nhắn Zalo</a></td></tr></tbody></table></div></div><div class="flex items-center justify-between pt-3 text-xs text-on-surface-variant"><div>Hiển thị 4 / 14 đơn</div><div class="flex items-center gap-1"><button class="px-2.5 py-1 rounded border border-outline-variant disabled:opacity-50" disabled="">Trước</button><span class="px-2.5 py-1 rounded bg-secondary-fixed text-on-secondary-fixed font-semibold">1</span><button class="px-2.5 py-1 rounded border border-outline-variant hover:bg-surface-container">2</button><button class="px-2.5 py-1 rounded border border-outline-variant hover:bg-surface-container">3</button><button class="px-2.5 py-1 rounded border border-outline-variant hover:bg-surface-container">Sau</button></div></div></section>
+<!-- ==================== 4. MCP SERVER /api/mcp CONSOLE PREVIEW ==================== -->
+</main>
+<!-- ==================== FOOTER (Brand Anchors Execution) ==================== -->
+<footer class="bg-primary dark:bg-tertiary-container text-secondary-fixed dark:text-secondary-fixed border-t border-outline/30 mt-16"><div class="max-w-7xl mx-auto px-6 lg:px-12 py-8 flex flex-col sm:flex-row justify-between items-center text-xs text-primary-fixed-dim gap-4"><div>© 2024 Trường Sơn Bảo Các — Bảng Điều Khiển Quản Trị</div><nav class="flex gap-6"><a class="hover:text-secondary-fixed transition-colors" href="#">Dược Điển</a><a class="hover:text-secondary-fixed transition-colors" href="#">Hướng Dẫn Vận Hành</a><a class="hover:text-secondary-fixed transition-colors" href="#">Hỗ Trợ Kỹ Thuật</a></nav></div></footer>
+</body></html>

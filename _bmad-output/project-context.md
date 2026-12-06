@@ -1,0 +1,22 @@
+# Project Context — QACW (Trường Sơn Bảo Các)
+
+- **Project Name:** QACW — Trường Sơn Bảo Các (Đại Nội Dược Phòng Hoàng Gia)
+- **Language:** Vietnamese UI (`lang="vi"`), technical docs & code identifiers in clean English/TypeScript.
+- **Framework:** Next.js 16 (App Router) + React 19 + TypeScript (`strict: true`).
+- **Path Alias:** `@/*` maps to `./src/*`.
+- **Styling:** Tailwind CSS v4 via `src/app/globals.css` (`@import "tailwindcss";` + `@theme` custom tokens matching *Imperial Botanical Heritage*: `#fcf9f2` background, `#011209` primary, `#14281d` primary-container, `#7b5900` secondary, `#f0eee7` surface-container, Playfair Display, Be Vietnam Pro, JetBrains Mono).
+- **Database:** Built-in `node:sqlite` (`DatabaseSync`) storing data in `data/qacw.db`. Schema & indexes defined in `src/db/schema.ts`, seeded via `src/db/seed.ts`.
+- **Money Rule:** All prices and totals MUST be integer VND (`number` rounded/stored as `INTEGER`), formatted in UI via `Intl.NumberFormat("vi-VN")` + ` ₫`.
+- **Zoning Laws:**
+  - `src/db/` — SQLite connection, schema, indexes, seed.
+  - `src/types/` — Shared domain & API DTO types.
+  - `src/services/` — Business logic & role/guard enforcement (`CatalogService`, `OrderService`, `AuthService`, `AdminService`, `McpService`).
+  - `src/lib/` — Shared pure utilities (`format.ts`, `zalo.ts`, `auth-boundary.ts`, `api-response.ts`).
+  - `src/app/api/` — HTTP Route Handlers & `/api/mcp` JSON-RPC 2.0 endpoint.
+  - `src/hooks/` — Client React hooks (`useCart.tsx`, `useAiChat.ts`, etc.).
+  - `src/components/features/` — Modular UI components (`"use client"` only where interactivity is needed).
+  - `src/app/` — App Router pages (`/`, `/san-pham/[slug]`, `/tra-cuu`, `/admin`, `not-found.tsx`).
+- **Discipline Rules:**
+  - Never import `src/db/` or `node:sqlite` inside `"use client"` components.
+  - Never duplicate business logic inside UI components; components call hooks -> `/api/**` -> Services.
+  - Preserve design fidelity from `ui-screens/Home.html`, `ProductDetail.html`, and `AdminDashboard.html`.

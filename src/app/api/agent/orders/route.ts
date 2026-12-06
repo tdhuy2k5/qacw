@@ -1,0 +1,50 @@
+import { NextRequest } from "next/server";
+import { getAdminTokenFromCookies, handleApiError, ok } from "@/lib/api-response";
+import { ServiceError } from "@/lib/errors";
+import {
+  listAgentDecisionLogs,
+  listAgentOrders,
+  placeCreditOrder,
+} from "@/services/AgentCommerceService";
+import { tryGetUserIdFromToken } from "@/services/AuthService";
+
+export async function GET() {
+  try {
+    const token = await getAdminTokenFromCookies();
+    const userId = tryGetUserIdFromToken(token);
+    return ok({
+      orders: listAgentOrders(userId),
+      logs: listAgentDecisionLogs(userId),
+    });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const token = await getAdminTokenFromCookies();
+    const userId = tryGetUserIdFromToken(token);
+    const body = (await request.json()) as {
+      offerId?: string;
+      quantity?: number | string;
+      idempotencyKey?: string;
+      voucherCode?: string;
+    };
+    const offerId = (body.offerId ?? "").trim();
+    if (!offerId) {
+      throw new ServiceError("VALIDATION_ERROR", "Thiếu offerId để đặt hàng.", 400);
+    }
+
+    const result = placeCreditOrder({
+      userId,
+      offerId,
+      quantity: Number(body.quantity ?? 1),
+      idempotencyKey: body.idempotencyKey,
+      voucherCode: typeof body.voucherCode === "string" ? body.voucherCode : undefined,
+    });
+    return ok(result, 201);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
