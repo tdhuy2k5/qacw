@@ -12,12 +12,10 @@ import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
 import { formatVnd } from "@/lib/format";
 import type {
   AgentCompareOffersResult,
-  AgentCycleResult,
   AgentDecisionLog,
   AgentOfferComparisonItem,
   AgentOrderSummary,
   AgentPreference,
-  AgentRecurringRule,
   AgentWalletSummary,
   VoucherPreviewResult,
 } from "@/types/domain";
@@ -69,75 +67,25 @@ const PREFERENCE_OPTIONS: Array<{ value: AgentPreference; label: string }> = [
   { value: "fastest", label: "Giao nhanh" },
 ];
 
-const PREFERENCE_LABEL_MAP: Record<AgentPreference, string> = {
-  balanced: "Cân bằng",
-  cheapest: "Rẻ nhất",
-  highest_trust: "Uy tín nhất",
-  fastest: "Giao nhanh",
-};
-
-function getCycleStatusStyle(status: AgentCycleResult["status"]): {
+function getCycleStatusStyle(status: string): {
   label: string;
   className: string;
 } {
   switch (status) {
     case "ORDERED":
       return {
-        label: "ORDERED · Đã tự đặt thành công",
+        label: "ORDERED · Đã đặt bằng Ví Credit",
         className: "border-emerald-500/40 bg-emerald-950/40 text-emerald-200",
-      };
-    case "SWITCHED_SHOP":
-      return {
-        label: "SWITCHED_SHOP · Đã tự đổi Shop tối ưu",
-        className: "border-sky-500/40 bg-sky-950/40 text-sky-200",
       };
     case "PENDING_APPROVAL":
       return {
         label: "PENDING_APPROVAL · Chờ duyệt Human-in-the-Loop",
         className: "border-amber-500/40 bg-amber-950/40 text-amber-200",
       };
-    case "IDEMPOTENT_REPLAY":
+    default:
       return {
-        label: "IDEMPOTENT_REPLAY · Chu kỳ đã xử lý trước đó",
+        label: status,
         className: "border-white/20 bg-white/5 text-[#E3E3E3]",
-      };
-    case "SKIPPED_INACTIVE":
-      return {
-        label: "SKIPPED_INACTIVE · Lịch đang tạm dừng/hủy",
-        className: "border-white/20 bg-white/5 text-[#C4C7C5]",
-      };
-    case "FAILED_NO_STOCK":
-      return {
-        label: "FAILED_NO_STOCK · Hết hàng đạt chuẩn",
-        className: "border-red-500/40 bg-red-950/40 text-red-200",
-      };
-    case "FAILED_LOW_CREDIT":
-      return {
-        label: "FAILED_LOW_CREDIT · Ví Credit không đủ",
-        className: "border-red-500/40 bg-red-950/40 text-red-200",
-      };
-  }
-}
-
-function getRuleStatusBadge(status: AgentRecurringRule["status"]): {
-  label: string;
-  className: string;
-} {
-  switch (status) {
-    case "ACTIVE":
-      return {
-        label: "Đang chạy",
-        className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-      };
-    case "PAUSED":
-      return {
-        label: "Tạm dừng",
-        className: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-      };
-    case "CANCELLED":
-      return {
-        label: "Đã hủy",
-        className: "bg-white/10 text-[#9AA0A6] border-white/15",
       };
   }
 }
@@ -149,7 +97,6 @@ export interface AgentOfferCompareCardProps {
   walletBalanceVnd: number;
   onClose: () => void;
   onOrderCompleted: (msg: string, orderCode?: string | null) => void;
-  onRuleCreated: (msg: string) => void;
 }
 
 export function AgentOfferCompareCard({
@@ -159,13 +106,7 @@ export function AgentOfferCompareCard({
   walletBalanceVnd,
   onClose,
   onOrderCompleted,
-  onRuleCreated,
 }: AgentOfferCompareCardProps) {
-  const initialBestTotal = initialData
-    ? (initialData.recommended?.totalVnd ??
-      initialData.offers[0]?.totalVnd ??
-      initialData.product.priceVnd)
-    : 0;
   const [preference, setPreference] = useState<AgentPreference>(
     initialData?.preference ?? "balanced",
   );
@@ -181,19 +122,6 @@ export function AgentOfferCompareCard({
     null,
   );
 
-  // Toggleable recurring rule form
-  const [ruleFormOpen, setRuleFormOpen] = useState(false);
-  const [quantity, setQuantity] = useState(1);
-  const [intervalDays, setIntervalDays] = useState(30);
-  const [maxTotalVnd, setMaxTotalVnd] = useState(
-    initialBestTotal > 0 ? Math.round(initialBestTotal * 1.15) : 0,
-  );
-  const [maxTotalEdited, setMaxTotalEdited] = useState(false);
-  const [minRating, setMinRating] = useState(4.2);
-  const [rulePreference, setRulePreference] = useState<AgentPreference>(
-    initialData?.preference ?? "balanced",
-  );
-  const [creatingRule, setCreatingRule] = useState(false);
   const [appliedVoucher, setAppliedVoucher] = useState<VoucherPreviewResult | null>(null);
   const skipInitialFetchRef = useRef(Boolean(initialData));
 
@@ -206,24 +134,16 @@ export function AgentOfferCompareCard({
           `/api/agent/compare?productId=${encodeURIComponent(productId)}&preference=${encodeURIComponent(pref)}`,
         );
         setCompareData(result);
-        const bestTotal =
-          result.recommended?.totalVnd ??
-          result.offers[0]?.totalVnd ??
-          result.product.priceVnd;
-        if (!maxTotalEdited) {
-          setMaxTotalVnd(Math.round(bestTotal * 1.15));
-        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Không thể tải bảng so sánh Shop.");
       } finally {
         setLoading(false);
       }
     },
-    [productId, maxTotalEdited],
+    [productId],
   );
 
   useEffect(() => {
-    setMaxTotalEdited(false);
     setFeedback(null);
     setAppliedVoucher(null);
   }, [productId]);
@@ -285,44 +205,13 @@ export function AgentOfferCompareCard({
     }
   }
 
-  async function handleCreateRule(e: React.FormEvent) {
-    e.preventDefault();
-    if (!compareData || creatingRule) return;
-    setCreatingRule(true);
-    setFeedback(null);
-
-    try {
-      const res = await apiRequest<{ rule: AgentRecurringRule }>("/api/agent/rules", {
-        method: "POST",
-        body: JSON.stringify({
-          productId,
-          quantity: Math.max(1, Math.round(quantity)),
-          intervalDays: Math.max(1, Math.round(intervalDays)),
-          maxTotalVnd: Math.max(1000, Math.round(maxTotalVnd)),
-          minRating: Number(minRating),
-          preference: rulePreference,
-        }),
-      });
-
-      const msg = `Đã kích hoạt lịch tự mua định kỳ mỗi ${res.rule.intervalDays} ngày cho ${res.rule.productName} × ${res.rule.quantity} (Ngân sách tối đa ${formatVnd(res.rule.maxTotalVnd)}, Shop ≥ ${res.rule.minRating}★, ưu tiên ${PREFERENCE_LABEL_MAP[res.rule.preference]}).`;
-      setFeedback({ type: "success", text: msg });
-      setRuleFormOpen(false);
-      onRuleCreated(msg);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Không thể tạo lịch tự mua định kỳ.";
-      setFeedback({ type: "error", text: msg });
-    } finally {
-      setCreatingRule(false);
-    }
-  }
-
   return (
     <div className="rounded-2xl bg-[#1E1F20] border border-white/12 shadow-2xl overflow-hidden">
       {/* Header */}
       <div className="px-4 py-3 bg-[#282A2C]/80 border-b border-white/10 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] uppercase tracking-wider font-medium text-[#E5C17B]">
-            So sánh đa nhà cung cấp &amp; Tự mua
+            So sánh đa nhà cung cấp
           </p>
           <h3 className="text-sm font-semibold text-white truncate">
             {compareData?.product.name ?? "Đang phân tích báo giá các Shop..."}
@@ -350,7 +239,6 @@ export function AgentOfferCompareCard({
                   type="button"
                   onClick={() => {
                     setPreference(opt.value);
-                    setRulePreference(opt.value);
                   }}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                     active
@@ -381,7 +269,7 @@ export function AgentOfferCompareCard({
         {!authenticated && (
           <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">
             <span>
-              Mua bằng <strong>Ví Credit</strong> &amp; <strong>đặt định kỳ</strong> yêu cầu đăng nhập (kèm SĐT &amp; Địa chỉ để đồng bộ tra cứu đơn).
+              Thanh toán bằng <strong>Ví Credit</strong> yêu cầu đăng nhập (kèm SĐT &amp; Địa chỉ để đồng bộ tra cứu đơn).
             </span>
             <Link
               href="/tai-khoan"
@@ -560,7 +448,7 @@ export function AgentOfferCompareCard({
               })}
             </div>
 
-            {/* Collapsible Reviews & Recurring Trigger Row */}
+            {/* Collapsible Reviews */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
               <button
                 type="button"
@@ -573,18 +461,6 @@ export function AgentOfferCompareCard({
                   <ChevronDown className="w-3.5 h-3.5" />
                 )}
                 <span>Đánh giá khách mua ({compareData.reviews.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRuleFormOpen((v) => !v)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                  ruleFormOpen
-                    ? "bg-[#E5C17B]/20 text-[#E5C17B] border-[#E5C17B]/40"
-                    : "bg-[#131314] text-[#E5C17B] border-[#E5C17B]/35 hover:bg-[#E5C17B]/10"
-                }`}
-              >
-                Đặt lịch tự mua định kỳ
               </button>
             </div>
 
@@ -621,116 +497,6 @@ export function AgentOfferCompareCard({
               </div>
             )}
 
-            {/* Toggleable Recurring Rule Inline Form */}
-            {ruleFormOpen && (
-              <form
-                onSubmit={handleCreateRule}
-                className="p-4 rounded-xl bg-[#131314] border border-[#E5C17B]/30 space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#E5C17B]">
-                    Thiết lập Guardrails tự động mua định kỳ
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setRuleFormOpen(false)}
-                    className="text-xs text-[#9AA0A6] hover:text-white cursor-pointer"
-                  >
-                    Đóng
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <label className="space-y-1">
-                    <span className="block text-[11px] text-[#9AA0A6]">Số lượng</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      required
-                      value={quantity}
-                      onChange={(e) => setQuantity(Number(e.target.value) || 1)}
-                      className="w-full px-3 py-2 text-xs rounded-lg bg-[#1E1F20] border border-white/15 text-white outline-none focus:border-[#E5C17B]/60"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="block text-[11px] text-[#9AA0A6]">Chu kỳ (ngày)</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      required
-                      value={intervalDays}
-                      onChange={(e) => setIntervalDays(Number(e.target.value) || 30)}
-                      className="w-full px-3 py-2 text-xs rounded-lg bg-[#1E1F20] border border-white/15 text-white outline-none focus:border-[#E5C17B]/60"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="block text-[11px] text-[#9AA0A6]">Trần giá tối đa (₫)</span>
-                    <input
-                      type="number"
-                      min={10000}
-                      step={10000}
-                      required
-                      value={maxTotalVnd}
-                      onChange={(e) => {
-                        setMaxTotalEdited(true);
-                        setMaxTotalVnd(Number(e.target.value) || 0);
-                      }}
-                      className="w-full px-3 py-2 text-xs rounded-lg bg-[#1E1F20] border border-white/15 text-white outline-none focus:border-[#E5C17B]/60"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="block text-[11px] text-[#9AA0A6]">Rating tối thiểu</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={5}
-                      step={0.1}
-                      required
-                      value={minRating}
-                      onChange={(e) => setMinRating(Number(e.target.value) || 4.2)}
-                      className="w-full px-3 py-2 text-xs rounded-lg bg-[#1E1F20] border border-white/15 text-white outline-none focus:border-[#E5C17B]/60"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-[#9AA0A6]">Ưu tiên chọn Shop:</span>
-                    <select
-                      value={rulePreference}
-                      onChange={(e) => setRulePreference(e.target.value as AgentPreference)}
-                      className="px-2.5 py-1.5 text-xs rounded-lg bg-[#1E1F20] border border-white/15 text-white outline-none"
-                    >
-                      {PREFERENCE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {authenticated ? (
-                    <button
-                      type="submit"
-                      disabled={creatingRule}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#E5C17B] text-[#131314] hover:bg-[#edd094] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {creatingRule && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>Lưu lịch tự mua</span>
-                    </button>
-                  ) : (
-                    <Link
-                      href="/tai-khoan"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-amber-400 text-[#131314] hover:bg-amber-300 text-xs font-semibold transition-colors"
-                    >
-                      Đăng nhập để lưu lịch
-                    </Link>
-                  )}
-                </div>
-              </form>
-            )}
           </>
         ) : null}
 
@@ -755,122 +521,39 @@ export interface AgentCommerceDrawerProps {
   onClose: () => void;
   authenticated?: boolean;
   wallet: AgentWalletSummary | null;
-  rules: AgentRecurringRule[];
   orders: AgentOrderSummary[];
   logs: AgentDecisionLog[];
   onRefreshAll: () => Promise<void>;
   onNotifyChat: (msg: string) => void;
 }
 
-type DrawerTab = "rules" | "orders" | "wallet";
+type DrawerTab = "orders" | "wallet";
 
 export function AgentCommerceDrawer({
   open,
   onClose,
   authenticated = false,
   wallet,
-  rules,
   orders,
   logs,
   onRefreshAll,
   onNotifyChat,
 }: AgentCommerceDrawerProps) {
-  const [activeTab, setActiveTab] = useState<DrawerTab>("rules");
+  const [activeTab, setActiveTab] = useState<DrawerTab>("orders");
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [cycleBanner, setCycleBanner] = useState<{
-    status?: AgentCycleResult["status"];
+  const [actionBanner, setActionBanner] = useState<{
+    status?: string;
     message: string;
     isError?: boolean;
   } | null>(null);
 
   if (!open) return null;
 
-  const activeCount = rules.filter((r) => r.status === "ACTIVE").length;
   const pendingApprovalCount = orders.filter((o) => o.status === "PENDING_APPROVAL").length;
-
-  async function handleSimulateCycle(rule: AgentRecurringRule) {
-    setBusyKey(`sim-${rule.id}`);
-    setCycleBanner(null);
-    try {
-      const result = await apiRequest<AgentCycleResult>(`/api/agent/rules/${rule.id}/simulate`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
-      setCycleBanner({ status: result.status, message: result.message });
-      await onRefreshAll();
-      onNotifyChat(`[Chu kỳ tự mua · ${rule.productName}] ${result.message}`);
-    } catch (err) {
-      setCycleBanner({
-        isError: true,
-        message: err instanceof Error ? err.message : "Không thể chạy chu kỳ tự mua.",
-      });
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function handleSimulateMarket(
-    rule: AgentRecurringRule,
-    mode: "raise_top_price" | "out_of_stock",
-  ) {
-    setBusyKey(`mkt-${mode}-${rule.id}`);
-    setCycleBanner(null);
-    try {
-      const res = await apiRequest<{
-        offerId: string;
-        priceVnd: number;
-        stock: number;
-        mode: string;
-      }>("/api/agent/simulate-market", {
-        method: "POST",
-        body: JSON.stringify(
-          mode === "raise_top_price" ? { ruleId: rule.id, mode, factor: 1.4 } : { ruleId: rule.id, mode },
-        ),
-      });
-      const msg =
-        mode === "raise_top_price"
-          ? `Đã giả lập Shop #1 của "${rule.productName}" tăng giá +40% (Giá mới: ${formatVnd(res.priceVnd)}). Hãy bấm "Chạy chu kỳ tiếp theo" để xem Agent phản ứng.`
-          : `Đã giả lập Shop #1 của "${rule.productName}" hết hàng (Tồn kho: ${res.stock}). Hãy bấm "Chạy chu kỳ tiếp theo" để xem Agent tự đổi Shop.`;
-      setCycleBanner({ message: msg });
-      await onRefreshAll();
-    } catch (err) {
-      setCycleBanner({
-        isError: true,
-        message: err instanceof Error ? err.message : "Giả lập thị trường thất bại.",
-      });
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function handleRuleAction(
-    rule: AgentRecurringRule,
-    action: "pause" | "resume" | "cancel",
-  ) {
-    setBusyKey(`act-${action}-${rule.id}`);
-    setCycleBanner(null);
-    try {
-      await apiRequest<{ rule: AgentRecurringRule }>(`/api/agent/rules/${rule.id}/action`, {
-        method: "POST",
-        body: JSON.stringify({ action }),
-      });
-      const label =
-        action === "pause" ? "tạm dừng" : action === "resume" ? "tiếp tục" : "hủy";
-      setCycleBanner({ message: `Đã ${label} lịch tự mua cho "${rule.productName}".` });
-      await onRefreshAll();
-    } catch (err) {
-      setCycleBanner({
-        isError: true,
-        message: err instanceof Error ? err.message : "Thao tác cập nhật lịch thất bại.",
-      });
-    } finally {
-      setBusyKey(null);
-    }
-  }
 
   async function handleApproveOrder(order: AgentOrderSummary) {
     setBusyKey(`approve-${order.id}`);
-    setCycleBanner(null);
+    setActionBanner(null);
     try {
       const res = await apiRequest<{
         order: AgentOrderSummary;
@@ -880,12 +563,12 @@ export function AgentCommerceDrawer({
         method: "POST",
         body: JSON.stringify({}),
       });
-      const msg = `Đã duyệt Human-in-the-Loop đơn ${res.order.orderCode} (${res.order.productName} tại ${res.order.shopName}, ${formatVnd(res.order.totalVnd)})${res.mirroredOrderCode ? ` · Mã đơn web: ${res.mirroredOrderCode}` : ""}. Số dư ví còn: ${formatVnd(res.walletBalanceVnd)}.`;
-      setCycleBanner({ status: "ORDERED", message: msg });
+      const msg = `Đã duyệt đơn ${res.order.orderCode} (${res.order.productName} tại ${res.order.shopName}, ${formatVnd(res.order.totalVnd)})${res.mirroredOrderCode ? ` · Mã đơn web: ${res.mirroredOrderCode}` : ""}. Số dư ví còn: ${formatVnd(res.walletBalanceVnd)}.`;
+      setActionBanner({ status: "ORDERED", message: msg });
       await onRefreshAll();
       onNotifyChat(msg);
     } catch (err) {
-      setCycleBanner({
+      setActionBanner({
         isError: true,
         message: err instanceof Error ? err.message : "Duyệt đơn hàng thất bại.",
       });
@@ -940,17 +623,6 @@ export function AgentCommerceDrawer({
         <div className="px-5 pt-3 pb-0 bg-[#1E1F20]/60 border-b border-white/10 flex items-center gap-1.5 overflow-x-auto">
           <button
             type="button"
-            onClick={() => setActiveTab("rules")}
-            className={`px-3.5 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === "rules"
-                ? "border-emerald-400 text-white"
-                : "border-transparent text-[#9AA0A6] hover:text-white"
-            }`}
-          >
-            Lịch tự mua ({activeCount})
-          </button>
-          <button
-            type="button"
             onClick={() => setActiveTab("orders")}
             className={`px-3.5 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === "orders"
@@ -993,218 +665,37 @@ export function AgentCommerceDrawer({
               </Link>
             </div>
           )}
-          {cycleBanner && activeTab !== "wallet" && (
+          {actionBanner && activeTab !== "wallet" && (
             <div
               className={`p-3.5 rounded-xl border text-xs space-y-1 ${
-                cycleBanner.isError
+                actionBanner.isError
                   ? "border-red-500/40 bg-red-950/40 text-red-200"
-                  : cycleBanner.status
-                    ? getCycleStatusStyle(cycleBanner.status).className
+                  : actionBanner.status
+                    ? getCycleStatusStyle(actionBanner.status).className
                     : "border-emerald-500/35 bg-emerald-950/35 text-emerald-200"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">
-                  {cycleBanner.status
-                    ? getCycleStatusStyle(cycleBanner.status).label
-                    : cycleBanner.isError
+                  {actionBanner.status
+                    ? getCycleStatusStyle(actionBanner.status).label
+                    : actionBanner.isError
                       ? "Thông báo lỗi"
-                      : "Cập nhật giả lập"}
+                      : "Thông báo"}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setCycleBanner(null)}
+                  onClick={() => setActionBanner(null)}
                   className="opacity-70 hover:opacity-100 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <p className="leading-relaxed">{cycleBanner.message}</p>
+              <p className="leading-relaxed">{actionBanner.message}</p>
             </div>
           )}
 
-          {/* TAB 1: RECURRING RULES */}
-          {activeTab === "rules" && (
-            <div className="space-y-3.5">
-              {rules.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#1E1F20] border border-white/10 text-center space-y-2">
-                  <p className="text-sm font-medium text-white">Chưa có lịch tự mua định kỳ</p>
-                  <p className="text-xs text-[#9AA0A6]">
-                    Bấm &ldquo;So sánh Shop&rdquo; trên thẻ sản phẩm trong khung chat hoặc yêu cầu AI trực tiếp để khởi tạo.
-                  </p>
-                </div>
-              ) : (
-                rules.map((rule) => {
-                  const statusBadge = getRuleStatusBadge(rule.status);
-                  const best = rule.currentBestOffer;
-                  const exceedsBudget = best ? best.totalVnd > rule.maxTotalVnd : false;
-
-                  return (
-                    <div
-                      key={rule.id}
-                      className="p-4 rounded-2xl bg-[#1E1F20] border border-white/10 space-y-3.5"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <img
-                            src={rule.primaryImage}
-                            alt={rule.productName}
-                            className="w-12 h-12 rounded-xl object-cover border border-white/10 shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <h3 className="text-sm font-semibold text-white truncate">
-                              {rule.productName}
-                            </h3>
-                            <p className="text-xs text-[#9AA0A6]">
-                              SL: {rule.quantity} · Mỗi {rule.intervalDays} ngày · Chu kỳ đã chạy:{" "}
-                              {rule.cycleCount}
-                            </p>
-                          </div>
-                        </div>
-
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${statusBadge.className}`}
-                        >
-                          {statusBadge.label}
-                        </span>
-                      </div>
-
-                      {/* Guardrails */}
-                      <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-[#131314] border border-white/8 text-xs">
-                        <div>
-                          <span className="block text-[10px] text-[#9AA0A6]">Ngân sách tối đa</span>
-                          <span className="font-semibold text-[#E5C17B]">
-                            {formatVnd(rule.maxTotalVnd)}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="block text-[10px] text-[#9AA0A6]">Rating tối thiểu</span>
-                          <span className="font-semibold text-amber-300">
-                            {rule.minRating.toFixed(1)} ★
-                          </span>
-                        </div>
-                        <div>
-                          <span className="block text-[10px] text-[#9AA0A6]">Ưu tiên</span>
-                          <span className="font-semibold text-white">
-                            {PREFERENCE_LABEL_MAP[rule.preference]}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Current #1 Shop Preview */}
-                      <div
-                        className={`p-3 rounded-xl border text-xs ${
-                          exceedsBudget
-                            ? "bg-amber-950/25 border-amber-500/35"
-                            : "bg-[#282A2C]/60 border-white/10"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-[#9AA0A6]">
-                            Shop #1 hiện tại theo ưu tiên:
-                          </span>
-                          {exceedsBudget && (
-                            <span className="text-[10px] font-semibold text-amber-300">
-                              Vượt trần ngân sách
-                            </span>
-                          )}
-                        </div>
-                        {best ? (
-                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-medium text-white">
-                              {best.shopName} ({best.shopRating.toFixed(1)}★ · {best.deliveryDays}{" "}
-                              ngày · kho {best.stock})
-                            </span>
-                            <span className="font-bold text-[#E5C17B]">
-                              {formatVnd(best.totalVnd)}
-                            </span>
-                          </div>
-                        ) : (
-                          <p className="mt-1 text-red-300">
-                            Không có Shop nào còn hàng hoặc đạt tiêu chí tối thiểu.
-                          </p>
-                        )}
-                      </div>
-
-                      {rule.lastShopName && (
-                        <p className="text-[11px] text-[#9AA0A6]">
-                          Lần mua gần nhất: <strong className="text-white">{rule.lastShopName}</strong>{" "}
-                          ({rule.lastTotalVnd ? formatVnd(rule.lastTotalVnd) : "—"}) lúc{" "}
-                          {formatDateTime(rule.lastRunAt)}
-                        </p>
-                      )}
-
-                      {/* Action Buttons */}
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={busyKey !== null || rule.status === "CANCELLED"}
-                          onClick={() => void handleSimulateCycle(rule)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 text-[#131314] hover:bg-emerald-400 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
-                        >
-                          {busyKey === `sim-${rule.id}` && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          )}
-                          <span>Chạy chu kỳ tiếp theo</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busyKey !== null || rule.status === "CANCELLED"}
-                          onClick={() => void handleSimulateMarket(rule, "raise_top_price")}
-                          className="px-3 py-1.5 rounded-full bg-[#282A2C] hover:bg-white/15 border border-white/12 text-xs text-[#E3E3E3] transition-colors cursor-pointer disabled:opacity-40"
-                        >
-                          Giả lập tăng giá +40%
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busyKey !== null || rule.status === "CANCELLED"}
-                          onClick={() => void handleSimulateMarket(rule, "out_of_stock")}
-                          className="px-3 py-1.5 rounded-full bg-[#282A2C] hover:bg-white/15 border border-white/12 text-xs text-[#E3E3E3] transition-colors cursor-pointer disabled:opacity-40"
-                        >
-                          Giả lập hết hàng
-                        </button>
-
-                        {rule.status === "ACTIVE" && (
-                          <button
-                            type="button"
-                            disabled={busyKey !== null}
-                            onClick={() => void handleRuleAction(rule, "pause")}
-                            className="px-2.5 py-1.5 rounded-full border border-white/15 hover:bg-white/10 text-xs text-[#C4C7C5] cursor-pointer disabled:opacity-40"
-                          >
-                            Tạm dừng
-                          </button>
-                        )}
-                        {rule.status === "PAUSED" && (
-                          <button
-                            type="button"
-                            disabled={busyKey !== null}
-                            onClick={() => void handleRuleAction(rule, "resume")}
-                            className="px-2.5 py-1.5 rounded-full border border-emerald-500/40 hover:bg-emerald-500/15 text-xs text-emerald-300 cursor-pointer disabled:opacity-40"
-                          >
-                            Tiếp tục
-                          </button>
-                        )}
-                        {rule.status !== "CANCELLED" && (
-                          <button
-                            type="button"
-                            disabled={busyKey !== null}
-                            onClick={() => void handleRuleAction(rule, "cancel")}
-                            className="px-2.5 py-1.5 rounded-full border border-red-500/30 hover:bg-red-500/15 text-xs text-red-300 cursor-pointer disabled:opacity-40"
-                          >
-                            Hủy
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          )}
-
-          {/* TAB 2: ORDERS & AI DECISION LOGS */}
+          {/* TAB 1: ORDERS & AI DECISION LOGS */}
           {activeTab === "orders" && (
             <div className="space-y-5">
               <div className="space-y-2.5">

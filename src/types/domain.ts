@@ -217,7 +217,6 @@ export interface AiChatResponse {
   mcpToolUsed?: string;
   ragMode?: "gemini-rag" | "mcp-order";
   comparison?: AgentCompareOffersResult;
-  createdRule?: AgentRecurringRule;
   agentOrder?: AgentOrderSummary;
   mcpToolsCalled?: string[];
 }

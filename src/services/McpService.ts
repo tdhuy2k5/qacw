@@ -13,20 +13,15 @@ import { createOrder, lookupOrderPublic } from "@/services/OrderService";
 import { previewVoucher } from "@/services/VoucherService";
 import {
   compareProductOffers,
-  createRecurringRule,
   getWallet,
   listAgentDecisionLogs,
-  listRecurringRules,
-  manageRecurringRule,
   placeCreditOrder,
-  runRecurringCycle,
   topUpWallet,
 } from "@/services/AgentCommerceService";
 import type {
   AgentCompareOffersResult,
   AgentOrderSummary,
   AgentPreference,
-  AgentRecurringRule,
   AiChatResponse,
   AiQuickOrderInput,
   ChatMessage,
@@ -41,9 +36,6 @@ const CHAT_ENABLED_TOOL_NAMES = new Set([
   "compare_offers",
   "get_wallet_balance",
   "place_order_with_credits",
-  "create_recurring_rule",
-  "manage_recurring_rules",
-  "run_recurring_cycle",
   "validate_voucher",
 ]);
 
@@ -243,7 +235,6 @@ interface GeminiToolExecResult {
   modelUsed: string;
   mcpToolsCalled: string[];
   comparison?: AgentCompareOffersResult;
-  createdRule?: AgentRecurringRule;
   agentOrder?: AgentOrderSummary;
   listedProducts?: ProductSummary[];
   recommendedCardRefs: string[];
@@ -350,11 +341,11 @@ async function generateGeminiRagReply(
     "1. Chỉ tư vấn dựa trên NGỮ CẢNH SẢN PHẨM THẬT từ RAG DB, lịch sử hội thoại (`[Sản phẩm đã gợi ý: ...]`) hoặc kết quả gọi MCP tools. Tuyệt đối không bịa đặt sản phẩm hay giá tiền.",
     "2. Báo giá chính xác bằng VND (ví dụ: 55.000 ₫, 139.000 ₫), nêu rõ kích cỡ, chất liệu, màu sắc/họa tiết, tồn kho và câu trả lời đầy đủ, KHÔNG cắt cụt ý.",
     "3. TƯ VẤN THEO SỞ THÍCH & ĐỌC KỸ LỊCH SỬ HỘI THOẠI: Nếu khách mô tả gu/sở thích (màu nền xanh/cam/hồng, con vật mèo/hổ/corgi, phong cách cute/chibi/tối giản, kích cỡ 26x21/45x40/80x30/90x40, chơi game hay văn phòng, ngân sách), hãy đối chiếu đúng sản phẩm phù hợp nhất trong RAG/DB (`list_products` nếu cần tìm thêm). Nếu khách nhắc tới sản phẩm ở lượt trước (ví dụ: 'mẫu 55000', 'bản deskmat', 'đặt nó hàng tuần'), hãy lấy đúng `id` sản phẩm từ `[Sản phẩm đã gợi ý: ...]`.",
-    "4. CHỦ ĐỘNG GỌI MCP TOOLS: Hệ thống có sẵn Agent Commerce & Voucher MCP tools (`compare_offers`, `get_wallet_balance`, `validate_voucher`, `place_order_with_credits`, `create_order`, `create_recurring_rule`, `manage_recurring_rules`, `run_recurring_cycle`):",
+    "4. CHỦ ĐỘNG GỌI MCP TOOLS: Hệ thống có sẵn Agent Commerce & Voucher MCP tools (`compare_offers`, `get_wallet_balance`, `validate_voucher`, `place_order_with_credits`, `create_order`):",
     "   - Nếu khách nhập mã voucher khi hỏi mua hoặc đặt hàng (Credit hoặc COD/chuyển khoản), hãy gọi `validate_voucher` để kiểm tra mức giảm, rồi truyền `voucherCode` vào `place_order_with_credits` hoặc `create_order` (lưu ý mỗi voucher chỉ dùng 1 lần). Nếu khách chuẩn bị đặt hàng mà chưa gửi mã voucher, hãy nhắc nhẹ khách có thể nhập mã voucher (nếu có) ngay trong chat hoặc trong form đặt hàng.",
-    "   - Khi khách muốn so sánh shop, mua theo giá tốt/uy tín/giao nhanh, hoặc đặt mua định kỳ ('hàng tuần' => intervalDays=7, 'hàng tháng' => intervalDays=30), HÃY GỌI NGAY `compare_offers` (với preference='cheapest' nếu khách đòi giá tốt, hoặc 'balanced'), kiểm tra `get_wallet_balance` nếu cần, và GỌI NGAY `create_recurring_rule` (với `maxTotalVnd` hợp lý, ví dụ bằng ~110%-115% giá tổng tốt nhất từ `compare_offers`, hoặc đúng ngân sách khách nêu) hoặc `place_order_with_credits` theo đúng yêu cầu khách — đừng chỉ giải thích suông!",
-    "   - Không tự ý gọi `place_order_with_credits` trừ khi khách xác nhận mua ngay; nếu khách nói 'muốn đặt nó hàng tuần nếu có giá tốt', hãy gọi `compare_offers` + `create_recurring_rule` (không tự trừ tiền mua ngay trừ khi khách bảo 'mua ngay lần đầu luôn').",
-    "   - QUY TẮC BẮT BUỘC VỀ ĐĂNG NHẬP & VÍ CREDIT: Chỉ tài khoản ĐÃ ĐĂNG NHẬP (và đã có Số điện thoại + Địa chỉ nhận hàng trong Trang cá nhân /tai-khoan) mới có Ví Credit (tài khoản mới khởi tạo 0 ₫, chỉ Admin cấp phát Credit tại /admin) và mới được đặt mua bằng `place_order_with_credits` hoặc `create_recurring_rule`. Nếu KHÔNG có `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` bên dưới (khách chưa đăng nhập), bạn vẫn gọi `compare_offers` để so sánh các Shop bình thường, NHƯNG nếu khách muốn mua bằng Credit hoặc đặt định kỳ, hãy hướng dẫn khách đăng nhập tại /tai-khoan (hoặc đặt đơn COD/Chuyển khoản thủ công qua `create_order` kèm Tên, SĐT, Địa chỉ nhận hàng). Tuyệt đối không tự bịa `userId`.",
+    "   - Khi khách muốn so sánh shop hoặc mua theo giá tốt/uy tín/giao nhanh, HÃY GỌI NGAY `compare_offers` (với preference='cheapest' nếu khách đòi giá tốt, hoặc 'balanced'), kiểm tra `get_wallet_balance` nếu khách hỏi ví, và chỉ gọi `place_order_with_credits` khi khách xác nhận mua bằng Ví Credit — đừng chỉ giải thích suông!",
+    "   - Không tự ý gọi `place_order_with_credits` trừ khi khách xác nhận mua ngay bằng Ví Credit.",
+    "   - QUY TẮC BẮT BUỘC VỀ ĐĂNG NHẬP & VÍ CREDIT: Chỉ tài khoản ĐÃ ĐĂNG NHẬP (và đã có Số điện thoại + Địa chỉ nhận hàng trong Trang cá nhân /tai-khoan) mới có Ví Credit (tài khoản mới khởi tạo 0 ₫, chỉ Admin cấp phát Credit tại /admin) và mới được đặt mua bằng `place_order_with_credits`. Nếu KHÔNG có `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` bên dưới (khách chưa đăng nhập), bạn vẫn gọi `compare_offers` để so sánh các Shop bình thường, NHƯNG nếu khách muốn mua bằng Credit, hãy hướng dẫn khách đăng nhập tại /tai-khoan (hoặc đặt đơn COD/Chuyển khoản thủ công qua `create_order` kèm Tên, SĐT, Địa chỉ nhận hàng). Tuyệt đối không tự bịa `userId`.",
     "5. Nếu khách cần tra cứu đơn hàng, hướng dẫn khách dùng mã đơn (QACW-...) và số điện thoại tại /tra-cuu.",
     "6. Nếu khách hỏi về địa chỉ giao hàng đã lưu của họ, chỉ trả lời đúng theo NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP bên dưới.",
     "7. Trả lời bằng tiếng Việt trang nhã, rõ ràng, trình bày mạch lạc đầy đủ các shop đã so sánh hoặc lịch tự mua vừa tạo.",
@@ -380,7 +371,6 @@ async function generateGeminiRagReply(
 
   const mcpToolsCalled: string[] = [];
   let capturedComparison: AgentCompareOffersResult | undefined;
-  let capturedRule: AgentRecurringRule | undefined;
   let capturedOrder: AgentOrderSummary | undefined;
   const listedProductBatches: ProductSummary[][] = [];
 
@@ -437,7 +427,6 @@ async function generateGeminiRagReply(
         modelUsed: activeModel,
         mcpToolsCalled,
         comparison: capturedComparison,
-        createdRule: capturedRule,
         agentOrder: capturedOrder,
         listedProducts: mergeInterleavedProducts(listedProductBatches),
         recommendedCardRefs,
@@ -489,8 +478,6 @@ async function generateGeminiRagReply(
 
       if (toolName === "compare_offers" && structured) {
         capturedComparison = structured as AgentCompareOffersResult;
-      } else if (toolName === "create_recurring_rule" && structured) {
-        capturedRule = structured as AgentRecurringRule;
       } else if (toolName === "place_order_with_credits" && structured) {
         const orderRes = structured as { order?: AgentOrderSummary };
         if (orderRes.order) capturedOrder = orderRes.order;
@@ -602,7 +589,7 @@ export async function chatWithHerbalist(
     );
 
     const isAgentCommerceAction = Boolean(
-      geminiRes.comparison || geminiRes.createdRule || geminiRes.agentOrder,
+      geminiRes.comparison || geminiRes.agentOrder,
     );
     const finalSuggestedProducts = isAgentCommerceAction
       ? geminiRes.comparison?.product
@@ -634,7 +621,6 @@ export async function chatWithHerbalist(
       mcpToolUsed: `RAG (${ragMode})${toolsTag} + ${geminiRes.modelUsed}`,
       ragMode,
       comparison: geminiRes.comparison,
-      createdRule: geminiRes.createdRule,
       agentOrder: geminiRes.agentOrder,
       mcpToolsCalled: geminiRes.mcpToolsCalled,
     };
@@ -778,56 +764,6 @@ export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
           decisionReason: typeof reason === "string" ? reason : undefined,
           voucherCode: typeof voucherCodeArg === "string" ? voucherCodeArg : undefined,
         });
-      } else if (toolName === "create_recurring_rule") {
-        const prefRaw = typeof args.preference === "string" ? args.preference : undefined;
-        const validPrefs: AgentPreference[] = [
-          "balanced",
-          "cheapest",
-          "highest_trust",
-          "fastest",
-        ];
-        const preference = validPrefs.includes(prefRaw as AgentPreference)
-          ? (prefRaw as AgentPreference)
-          : undefined;
-        const uid = args.userId ?? args.user_id;
-        const interval = args.intervalDays ?? args.interval_days;
-        const maxT = args.maxTotalVnd ?? args.max_total_vnd ?? args.max_total_price;
-        const minR = args.minRating ?? args.min_rating;
-        data = await createRecurringRule({
-          userId: typeof uid === "string" ? uid : undefined,
-          productId: String(args.productId ?? args.product_id ?? ""),
-          quantity: args.quantity != null ? Number(args.quantity) : undefined,
-          intervalDays: interval != null ? Number(interval) : undefined,
-          maxTotalVnd: Number(maxT),
-          minRating: minR != null ? Number(minR) : undefined,
-          preference,
-        });
-      } else if (toolName === "manage_recurring_rules") {
-        const action = typeof args.action === "string" ? args.action : "list";
-        const uid = args.userId ?? args.user_id;
-        if (action === "list") {
-          data = await listRecurringRules(typeof uid === "string" ? uid : undefined);
-        } else if (action === "pause" || action === "resume" || action === "cancel") {
-          data = await manageRecurringRule(
-            String(args.ruleId ?? args.rule_id ?? ""),
-            action,
-            typeof uid === "string" ? uid : undefined,
-          );
-        } else {
-          throw new ServiceError(
-            "VALIDATION_ERROR",
-            `Hành động không hợp lệ: ${action}`,
-            400,
-          );
-        }
-      } else if (toolName === "run_recurring_cycle") {
-        const uid = args.userId ?? args.user_id;
-        const cyc = args.cycleKey ?? args.cycle_key;
-        data = await runRecurringCycle(
-          String(args.ruleId ?? args.rule_id ?? ""),
-          typeof cyc === "string" ? cyc : undefined,
-          typeof uid === "string" ? uid : undefined,
-        );
       } else if (toolName === "validate_voucher") {
         const vCode = args.code ?? args.voucherCode ?? args.voucher_code;
         const sub = args.subtotalVnd ?? args.subtotal_vnd ?? 0;

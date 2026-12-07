@@ -32,7 +32,6 @@ import { formatVnd } from "@/lib/format";
 import type {
   AgentDecisionLog,
   AgentOrderSummary,
-  AgentRecurringRule,
   AgentWalletSummary,
   ProductSummary,
   VoucherPreviewResult,
@@ -55,7 +54,7 @@ const PROMPT_STARTERS = [
       "Tôi làm văn phòng hay mỏi cổ tay và thích góc bàn tối giản, có mẫu kê tay hoặc da PU/nỉ felt không?",
   },
   {
-    title: "So sánh shop & đặt mua định kỳ",
+    title: "So sánh giá các shop uy tín",
     prompt: "So sánh giá các shop bán Pad Hổ cam và gợi ý shop uy tín nhất.",
   },
 ];
@@ -159,29 +158,20 @@ export function AiChatWorkspaceIsland() {
 
   // Agent Commerce state
   const [wallet, setWallet] = useState<AgentWalletSummary | null>(null);
-  const [agentRules, setAgentRules] = useState<AgentRecurringRule[]>([]);
   const [agentOrders, setAgentOrders] = useState<AgentOrderSummary[]>([]);
   const [agentLogs, setAgentLogs] = useState<AgentDecisionLog[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const refreshAgentData = useCallback(async () => {
     try {
-      const [walletRes, rulesRes, ordersRes] = await Promise.all([
+      const [walletRes, ordersRes] = await Promise.all([
         fetch("/api/agent/wallet"),
-        fetch("/api/agent/rules"),
         fetch("/api/agent/orders"),
       ]);
 
       if (walletRes.ok) {
         const wJson = (await walletRes.json()) as { ok: boolean; data?: AgentWalletSummary };
         if (wJson.ok && wJson.data) setWallet(wJson.data);
-      }
-      if (rulesRes.ok) {
-        const rJson = (await rulesRes.json()) as {
-          ok: boolean;
-          data?: { rules: AgentRecurringRule[] };
-        };
-        if (rJson.ok && rJson.data) setAgentRules(rJson.data.rules);
       }
       if (ordersRes.ok) {
         const oJson = (await ordersRes.json()) as {
@@ -263,7 +253,6 @@ export function AiChatWorkspaceIsland() {
       const res = await sendMessage(text);
       if (!res) return;
       if (
-        res.createdRule ||
         res.agentOrder ||
         res.comparison ||
         (res.mcpToolsCalled && res.mcpToolsCalled.length > 0)
@@ -319,7 +308,6 @@ export function AiChatWorkspaceIsland() {
   const messages = activeSession?.messages ?? [];
   const isFreshConversation =
     messages.length <= 1 && !orderFormItems && !loading;
-  const activeRulesCount = agentRules.filter((r) => r.status === "ACTIVE").length;
   const pendingApprovalCount = agentOrders.filter(
     (o) => o.status === "PENDING_APPROVAL",
   ).length;
@@ -481,7 +469,7 @@ export function AiChatWorkspaceIsland() {
               <Link
                 href="/tai-khoan"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E1F20] hover:bg-[#282A2C] border border-[#E5C17B]/35 text-xs text-[#E5C17B] transition-colors"
-                title="Đăng nhập tài khoản để sử dụng Ví Credit & đặt mua định kỳ"
+                title="Đăng nhập tài khoản để sử dụng Ví Credit"
               >
                 <span>Ví Credit:</span>
                 <span className="font-semibold underline underline-offset-2 whitespace-nowrap">
@@ -497,11 +485,6 @@ export function AiChatWorkspaceIsland() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E1F20] hover:bg-[#282A2C] border border-white/15 text-xs font-medium text-[#E3E3E3] transition-colors cursor-pointer"
             >
               <span>Agent Commerce</span>
-              {activeRulesCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">
-                  {activeRulesCount}
-                </span>
-              )}
               {pendingApprovalCount > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
                   {pendingApprovalCount} duyệt
@@ -625,29 +608,6 @@ export function AiChatWorkspaceIsland() {
                         </div>
                       )}
 
-                      {msg.createdRule && (
-                        <div className="w-full p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/35 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-emerald-300">
-                              Đã kích hoạt lịch tự động mua định kỳ
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setDrawerOpen(true)}
-                              className="px-3 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 cursor-pointer transition-colors"
-                            >
-                              Mở Agent Commerce
-                            </button>
-                          </div>
-                          <p className="text-xs text-[#E3E3E3]">
-                            <strong>{msg.createdRule.productName}</strong> · SL: {msg.createdRule.quantity} ·{" "}
-                            Mỗi <strong>{msg.createdRule.intervalDays} ngày</strong> · Trần giá{" "}
-                            <strong className="text-[#E5C17B]">{formatVnd(msg.createdRule.maxTotalVnd)}</strong> · Rating ≥{" "}
-                            {msg.createdRule.minRating}★ ({msg.createdRule.preference})
-                          </p>
-                        </div>
-                      )}
-
                       {msg.agentOrder && (
                         <div className="w-full p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-2">
                           <div className="text-xs text-[#E3E3E3]">
@@ -740,7 +700,7 @@ export function AiChatWorkspaceIsland() {
                                   type="button"
                                   onClick={() =>
                                     injectAssistantNotice(
-                                      `Bảng so sánh nhà cung cấp & đặt mua định kỳ cho ${p.name}:`,
+                                      `Bảng so sánh nhà cung cấp cho ${p.name}:`,
                                       { compareProductId: p.id },
                                     )
                                   }
@@ -768,10 +728,6 @@ export function AiChatWorkspaceIsland() {
                                 notice,
                                 orderCode ? { createdOrderCode: orderCode } : undefined,
                               );
-                              void refreshAgentData();
-                            }}
-                            onRuleCreated={(notice) => {
-                              injectAssistantNotice(notice);
                               void refreshAgentData();
                             }}
                           />
@@ -924,7 +880,6 @@ export function AiChatWorkspaceIsland() {
         onClose={() => setDrawerOpen(false)}
         authenticated={session.authenticated}
         wallet={wallet}
-        rules={agentRules}
         orders={agentOrders}
         logs={agentLogs}
         onRefreshAll={refreshAgentData}

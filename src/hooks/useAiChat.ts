@@ -6,7 +6,6 @@ import { notifyAuthChanged } from "@/hooks/useSession";
 import type {
   AgentCompareOffersResult,
   AgentOrderSummary,
-  AgentRecurringRule,
   AiChatResponse,
   ChatMessage,
   OrderSummary,
@@ -20,7 +19,6 @@ export interface UiChatMessage extends ChatMessage {
   isError?: boolean;
   compareProductId?: string;
   comparison?: AgentCompareOffersResult;
-  createdRule?: AgentRecurringRule;
   agentOrder?: AgentOrderSummary;
   mcpToolsCalled?: string[];
 }
@@ -179,7 +177,6 @@ export function useAiChat() {
             suggestedProducts: json.data.suggestedProducts,
             mcpToolUsed: json.data.mcpToolUsed,
             comparison: json.data.comparison,
-            createdRule: json.data.createdRule,
             agentOrder: json.data.agentOrder,
             mcpToolsCalled: json.data.mcpToolsCalled,
           });

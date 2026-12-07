@@ -158,57 +158,6 @@ export const MCP_TOOLS_CATALOG = [
     },
   },
   {
-    name: "create_recurring_rule",
-    description:
-      "Tạo lịch mua định kỳ tự động (Autonomous Replenishment) với trần ngân sách và tiêu chí chọn shop.",
-    inputSchema: {
-      type: "object",
-      required: ["productId", "maxTotalVnd"],
-      properties: {
-        userId: { type: "string" },
-        productId: { type: "string" },
-        quantity: { type: "number" },
-        intervalDays: { type: "number" },
-        maxTotalVnd: { type: "number" },
-        minRating: { type: "number" },
-        preference: {
-          type: "string",
-          enum: ["balanced", "cheapest", "highest_trust", "fastest"],
-        },
-      },
-    },
-  },
-  {
-    name: "manage_recurring_rules",
-    description:
-      "Liệt kê, tạm dừng, kích hoạt lại hoặc hủy lịch mua định kỳ của Agent Commerce.",
-    inputSchema: {
-      type: "object",
-      required: ["action"],
-      properties: {
-        userId: { type: "string" },
-        ruleId: { type: "string" },
-        action: {
-          type: "string",
-          enum: ["list", "pause", "resume", "cancel"],
-        },
-      },
-    },
-  },
-  {
-    name: "run_recurring_cycle",
-    description:
-      "Thực thi một chu kỳ mua định kỳ (hỗ trợ chống lặp, tự đổi shop khi hết hàng và Price Drift Guard).",
-    inputSchema: {
-      type: "object",
-      required: ["ruleId"],
-      properties: {
-        ruleId: { type: "string" },
-        cycleKey: { type: "string" },
-      },
-    },
-  },
-  {
     name: "validate_voucher",
     description:
       "Kiểm tra điều kiện áp dụng và tính số tiền giảm giá dự kiến của mã voucher (mỗi voucher dùng 1 lần).",
