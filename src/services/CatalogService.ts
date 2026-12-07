@@ -81,18 +81,69 @@ export async function listProducts(params?: {
   }
 
   const query = params?.query?.trim();
-  if (query) {
-    clauses.push("(LOWER(name) LIKE ? OR LOWER(short_desc) LIKE ? OR LOWER(latin_name) LIKE ?)");
-    const pattern = `%${query.toLowerCase()}%`;
-    args.push(pattern, pattern, pattern);
-  }
-
-  const sql = `
+  const baseWhereSql = clauses.join(" AND ");
+  const selectSql = `
     SELECT id, slug, name, latin_name, category, price_vnd, original_price_vnd,
            weight_label, short_desc, primary_image, has_video, video_title,
            video_url, stock, is_active
     FROM products
-    WHERE ${clauses.join(" AND ")}
+  `;
+
+  if (query) {
+    const pattern = `%${query.toLowerCase()}%`;
+    const exactRows = await db.all<ProductRow>(
+      `${selectSql}
+       WHERE ${baseWhereSql}
+         AND (LOWER(name) LIKE ? OR LOWER(short_desc) LIKE ? OR LOWER(latin_name) LIKE ?)
+       ORDER BY created_at ASC`,
+      ...args,
+      pattern,
+      pattern,
+      pattern,
+    );
+    if (exactRows.length > 0) {
+      return exactRows.map(mapSummary);
+    }
+
+    const tokens = query
+      .toLowerCase()
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2)
+      .slice(0, 6);
+
+    if (tokens.length > 1) {
+      const tokenClauses: string[] = [];
+      const tokenScoreTerms: string[] = [];
+      const tokenArgs: Array<string | number> = [];
+      const scoreArgs: Array<string | number> = [];
+
+      for (const tok of tokens) {
+        const tokPattern = `%${tok}%`;
+        const matchExpr = "(LOWER(name) LIKE ? OR LOWER(short_desc) LIKE ? OR LOWER(latin_name) LIKE ?)";
+        tokenClauses.push(matchExpr);
+        tokenArgs.push(tokPattern, tokPattern, tokPattern);
+        tokenScoreTerms.push(`(CASE WHEN ${matchExpr} THEN 1 ELSE 0 END)`);
+        scoreArgs.push(tokPattern, tokPattern, tokPattern);
+      }
+
+      const fallbackRows = await db.all<ProductRow>(
+        `${selectSql}
+         WHERE ${baseWhereSql} AND (${tokenClauses.join(" OR ")})
+         ORDER BY (${tokenScoreTerms.join(" + ")}) DESC, created_at ASC`,
+        ...args,
+        ...tokenArgs,
+        ...scoreArgs,
+      );
+      return fallbackRows.map(mapSummary);
+    }
+
+    return [];
+  }
+
+  const sql = `
+    ${selectSql}
+    WHERE ${baseWhereSql}
     ORDER BY created_at ASC
   `;
   const rows = await db.all<ProductRow>(sql, ...args);

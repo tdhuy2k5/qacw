@@ -222,7 +222,7 @@ async function main() {
     const mcpAdminJson = await mcpAdminRes.json();
     assert.ok(mcpAdminJson.data.recentLogs.length >= 2);
     const baselineProducts = mcpAdminJson.data.ragStatus.totalActiveProducts;
-    assert.equal(baselineProducts, 13);
+    assert.equal(baselineProducts, 15);
 
     const hasGemini = mcpAdminJson.data.ragStatus.geminiConfigured;
     const syncRes = await fetch(`${BASE}/api/admin/rag/sync`, {

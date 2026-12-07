@@ -27,6 +27,21 @@ interface SeedProduct {
 const IMG_MEO = "/images/products/pad-meo-den.jpg";
 const IMG_HO = "/images/products/pad-ho-cam.jpg";
 const IMG_CORGI = "/images/products/pad-corgi.jpg";
+const IMG_KANAGAWA = "/images/products/pad-kanagawa.jpg";
+const IMG_DA_PU = "/images/products/pad-da-pu.jpg";
+const IMG_CONG_THAI_HOC = "/images/products/pad-cong-thai-hoc.jpg";
+const IMG_NI_FELT = "/images/products/pad-ni-felt.jpg";
+const IMG_PHIM_TAT = "/images/products/pad-phim-tat.jpg";
+const IMG_VU_TRU = "/images/products/pad-vu-tru.jpg";
+const IMG_ESPORTS_CARBON = "/images/products/pad-esports-carbon.jpg";
+
+const LEGACY_DUPLICATE_PRODUCT_IDS = [
+  "prod-pad-meo-den-office",
+  "prod-pad-meo-den-mid",
+  "prod-pad-ho-cam-eco",
+  "prod-pad-ho-cam-mid",
+  "prod-pad-corgi-mid",
+];
 
 const SEED_PRODUCTS: SeedProduct[] = [
   // === 3 SẢN PHẨM GỐC TỪ GOOGLE DOCS ===
@@ -73,7 +88,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
         defaultOpen: false,
       },
     ],
-    relatedSlugs: ["pad-ho-cam-nullh2o", "pad-corgi-nullh2o", "pad-meo-den-size-m-45x40"],
+    relatedSlugs: ["pad-ho-cam-nullh2o", "pad-corgi-nullh2o", "pad-meo-den-deskmat-80x30"],
     hasVideo: 1,
     videoTitle: "Test chống nước & độ bám bàn của Pad Mèo đen NULLH2O 26x21",
     videoUrl: null,
@@ -116,7 +131,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
         defaultOpen: true,
       },
     ],
-    relatedSlugs: ["pad-meo-den-nullh2o", "pad-corgi-nullh2o", "pad-ho-cam-size-m-45x40"],
+    relatedSlugs: ["pad-meo-den-nullh2o", "pad-corgi-nullh2o", "pad-ho-cam-deskmat-80x30"],
     hasVideo: 1,
     videoTitle: "Cận cảnh họa tiết Hổ Chibi nền cam NULLH2O",
     videoUrl: null,
@@ -159,155 +174,14 @@ const SEED_PRODUCTS: SeedProduct[] = [
         defaultOpen: true,
       },
     ],
-    relatedSlugs: ["pad-meo-den-nullh2o", "pad-ho-cam-nullh2o", "pad-corgi-pastel-45x40"],
+    relatedSlugs: ["pad-meo-den-nullh2o", "pad-ho-cam-nullh2o", "pad-corgi-deskmat-80x30"],
     hasVideo: 1,
     videoTitle: "Trên tay Pad Corgi nền hồng pastel NULLH2O 26x21cm",
     videoUrl: null,
     stock: 32,
   },
 
-  // === CÁC BẢN NHÂN BẢN VỚI MỨC GIÁ & KÍCH CỠ KHÁC NHAU ĐỂ SO SÁNH ===
-  {
-    id: "prod-pad-meo-den-office",
-    slug: "pad-meo-den-van-phong-26x21",
-    name: "Pad Mèo đen Bản Văn Phòng Dày 4mm",
-    latinName: "NULLH2O Office · Nền Xanh Trầm · 26x21cm",
-    category: "Pad Mini 26x21",
-    priceVnd: 69000,
-    originalPriceVnd: 85000,
-    weightLabel: "26x21(cm) · Dày 4mm êm tay",
-    shortDesc:
-      "Phiên bản nâng cấp độ dày 4mm êm cổ tay của Pad Mèo đen nền xanh NULLH2O. Bo viền chìm chống cấn tay, chống trượt, chống nước, phù hợp dân văn phòng và lập trình viên làm việc cả ngày.",
-    primaryImage: IMG_MEO,
-    galleryImages: [IMG_MEO],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O" },
-      { label: "Kích cỡ", value: "26x21(cm) · Độ dày 4mm" },
-      { label: "Chất liệu", value: "Vải Control êm, cao su non 4mm" },
-      { label: "Phong cách", value: "Văn phòng tối giản, đỡ mỏi cổ tay, tông xanh dịu mắt" },
-    ],
-    details: [
-      {
-        title: "Nâng cấp đệm cao su 4mm",
-        content: "Giảm áp lực cổ tay khi dùng chuột liên tục 8 tiếng văn phòng.",
-        defaultOpen: true,
-      },
-    ],
-    faqs: [],
-    relatedSlugs: ["pad-meo-den-nullh2o", "pad-meo-den-size-m-45x40"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 24,
-  },
-  {
-    id: "prod-pad-ho-cam-eco",
-    slug: "pad-ho-cam-tiet-kiem-26x21",
-    name: "Pad Hổ cam Bản Tiêu Chuẩn Tiết Kiệm",
-    latinName: "NULLH2O Lite · Hổ Chibi Nền Cam · 26x21cm",
-    category: "Pad Mini 26x21",
-    priceVnd: 49000,
-    originalPriceVnd: 60000,
-    weightLabel: "26x21(cm) · Mỏng nhẹ 2mm",
-    shortDesc:
-      "Bản giá tốt siêu tiết kiệm của Pad Hổ cam chibi nền cam thương hiệu NULLH2O. Mỏng nhẹ 2mm dễ cuộn bỏ balo mang đi học, chống trượt, chống nước, độ bền cao, hợp học sinh sinh viên ngân sách rẻ.",
-    primaryImage: IMG_HO,
-    galleryImages: [IMG_HO],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O Lite" },
-      { label: "Kích cỡ", value: "26x21(cm) · Độ dày 2mm" },
-      { label: "Chất liệu", value: "Vải nhẹ bo viền" },
-      { label: "Phong cách", value: "Giá rẻ tiết kiệm cho sinh viên, gọn nhẹ di động" },
-    ],
-    details: [],
-    faqs: [],
-    relatedSlugs: ["pad-ho-cam-nullh2o", "pad-corgi-nullh2o"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 45,
-  },
-  {
-    id: "prod-pad-meo-den-mid",
-    slug: "pad-meo-den-size-m-45x40",
-    name: "Pad Mèo đen Size M Gaming Speed",
-    latinName: "NULLH2O Speed · Nền Xanh · 45x40cm",
-    category: "Pad Cỡ Trung 45x40",
-    priceVnd: 95000,
-    originalPriceVnd: 120000,
-    weightLabel: "45x40(cm) · Vải Speed 3mm",
-    shortDesc:
-      "Pad chuột Mèo đen nền xanh mở rộng kích cỡ 45x40cm không gian vẩy chuột rộng rãi cho game FPS/MOBA. Vải Speed giảm ma sát tối đa, bo viền chắc chắn, chống nước, chống bẩn.",
-    primaryImage: IMG_MEO,
-    galleryImages: [IMG_MEO],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O" },
-      { label: "Kích cỡ", value: "45x40(cm) · Dày 3mm" },
-      { label: "Chất liệu", value: "Vải Speed mượt, đế cao su tự nhiên" },
-      { label: "Phong cách", value: "Chơi game FPS cần di chuyển rộng, tông xanh mèo đen cá tính" },
-    ],
-    details: [],
-    faqs: [],
-    relatedSlugs: ["pad-ho-cam-size-m-45x40", "pad-meo-den-deskmat-80x30"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 22,
-  },
-  {
-    id: "prod-pad-ho-cam-mid",
-    slug: "pad-ho-cam-size-m-45x40",
-    name: "Pad Hổ cam Chibi Size M Control",
-    latinName: "NULLH2O Control · Hổ Cam · 45x40cm",
-    category: "Pad Cỡ Trung 45x40",
-    priceVnd: 99000,
-    originalPriceVnd: 125000,
-    weightLabel: "45x40(cm) · Vải Control",
-    shortDesc:
-      "Pad chuột Hổ chibi nền cam cỡ trung 45x40cm bề mặt vải Control kiểm soát từng pixel chuẩn xác cho thiết kế đồ họa và gaming. Bo viền chống sờn, chống trượt, chống nước.",
-    primaryImage: IMG_HO,
-    galleryImages: [IMG_HO],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O" },
-      { label: "Kích cỡ", value: "45x40(cm)" },
-      { label: "Chất liệu", value: "Vải Control bám chuột chính xác" },
-      { label: "Phong cách", value: "Thiết kế đồ họa, chỉnh ảnh, gaming cân bằng, màu cam chibi" },
-    ],
-    details: [],
-    faqs: [],
-    relatedSlugs: ["pad-corgi-pastel-45x40", "pad-ho-cam-deskmat-80x30"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 19,
-  },
-  {
-    id: "prod-pad-corgi-mid",
-    slug: "pad-corgi-pastel-45x40",
-    name: "Pad Corgi Hồng Pastel Size M",
-    latinName: "NULLH2O Pastel · Corgi Hồng · 45x40cm",
-    category: "Pad Cỡ Trung 45x40",
-    priceVnd: 109000,
-    originalPriceVnd: 135000,
-    weightLabel: "45x40(cm) · Vải mịn pastel",
-    shortDesc:
-      "Pad Corgi nền hồng bản cỡ trung 45x40cm rộng rãi thoải mái, họa tiết chó corgi siêu cưng hợp bạn nữ thích setup bàn học cute, chống nước chống bẩn, làm quà tặng sinh nhật cực ý nghĩa.",
-    primaryImage: IMG_CORGI,
-    galleryImages: [IMG_CORGI],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O" },
-      { label: "Kích cỡ", value: "45x40(cm)" },
-      { label: "Chất liệu", value: "Vải mịn bo viền hồng đồng màu" },
-      { label: "Phong cách", value: "Cute, dễ thương, quà tặng bạn gái, góc setup nữ tính" },
-    ],
-    details: [],
-    faqs: [],
-    relatedSlugs: ["pad-corgi-nullh2o", "pad-corgi-deskmat-80x30"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 20,
-  },
+  // === CÁC BẢN CỠ LỚN CHO 3 MẪU CHIBI (KHÔNG TRÙNG CỠ) ===
   {
     id: "prod-pad-meo-den-deskmat",
     slug: "pad-meo-den-deskmat-80x30",
@@ -329,7 +203,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
     ],
     details: [],
     faqs: [],
-    relatedSlugs: ["pad-ho-cam-deskmat-80x30", "pad-corgi-deskmat-80x30"],
+    relatedSlugs: ["pad-kanagawa-song-than-80x30", "pad-ho-cam-deskmat-80x30", "pad-corgi-deskmat-80x30"],
     hasVideo: 0,
     videoTitle: null,
     videoUrl: null,
@@ -356,7 +230,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
     ],
     details: [],
     faqs: [],
-    relatedSlugs: ["pad-meo-den-deskmat-80x30", "pad-corgi-deskmat-80x30"],
+    relatedSlugs: ["pad-meo-den-deskmat-80x30", "pad-corgi-deskmat-80x30", "pad-kanagawa-song-than-80x30"],
     hasVideo: 0,
     videoTitle: null,
     videoUrl: null,
@@ -383,7 +257,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
     ],
     details: [],
     faqs: [],
-    relatedSlugs: ["pad-corgi-pro-day-5mm-90x40", "pad-meo-den-deskmat-80x30"],
+    relatedSlugs: ["pad-corgi-pro-day-5mm-90x40", "pad-meo-den-deskmat-80x30", "pad-vu-tru-phi-hanh-gia-45x40"],
     hasVideo: 0,
     videoTitle: null,
     videoUrl: null,
@@ -410,7 +284,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
     ],
     details: [],
     faqs: [],
-    relatedSlugs: ["pad-corgi-pro-day-5mm-90x40", "pad-meo-den-deskmat-80x30"],
+    relatedSlugs: ["pad-gaming-esports-carbon-90x40", "pad-corgi-pro-day-5mm-90x40", "pad-meo-den-deskmat-80x30"],
     hasVideo: 0,
     videoTitle: null,
     videoUrl: null,
@@ -437,11 +311,220 @@ const SEED_PRODUCTS: SeedProduct[] = [
     ],
     details: [],
     faqs: [],
-    relatedSlugs: ["pad-meo-den-gaming-pro-90x40", "pad-corgi-deskmat-80x30"],
+    relatedSlugs: ["pad-meo-den-gaming-pro-90x40", "pad-corgi-deskmat-80x30", "pad-gaming-esports-carbon-90x40"],
     hasVideo: 0,
     videoTitle: null,
     videoUrl: null,
     stock: 10,
+  },
+
+  // === 7 DÒNG PAD MỚI ĐA DẠNG CHẤT LIỆU, MÀU SẮC & CÔNG NĂNG ===
+  {
+    id: "prod-pad-cong-thai-hoc",
+    slug: "pad-cong-thai-hoc-ke-tay",
+    name: "Pad Chuột Công Thái Học Đệm Cổ Tay Memory Foam",
+    latinName: "NULLH2O Ergo · Tựa Cổ Tay · 26x21cm",
+    category: "Pad Mini 26x21",
+    priceVnd: 119000,
+    originalPriceVnd: 149000,
+    weightLabel: "26x21(cm) · Gối Memory Foam",
+    shortDesc:
+      "Pad chuột công thái học tích hợp gối đệm cổ tay bọt hoạt tính Memory Foam giúp nâng đỡ khớp cổ tay, giảm đau mỏi và hội chứng ống cổ tay cho dân văn phòng, lập trình viên và designer làm việc 8 tiếng mỗi ngày.",
+    primaryImage: IMG_CONG_THAI_HOC,
+    galleryImages: [IMG_CONG_THAI_HOC],
+    specs: [
+      { label: "Chất liệu", value: "Vải Lycra mịn + Đệm Memory Foam đàn hồi chậm" },
+      { label: "Màu sắc", value: "Xanh xám trầm công sở" },
+      { label: "Kích cỡ", value: "26x21(cm) · Gối cao 20mm" },
+      { label: "Đối tượng", value: "Dân văn phòng, coder, kế toán hay mỏi cổ tay" },
+    ],
+    details: [
+      {
+        title: "Hỗ trợ cổ tay chuẩn công thái học",
+        content: "Rãnh lõm ôm tự nhiên cổ tay giúp giữ đường thẳng cổ tay khi thao tác chuột liên tục.",
+        defaultOpen: true,
+      },
+    ],
+    faqs: [],
+    relatedSlugs: ["pad-da-pu-van-phong-45x40", "pad-phim-tat-excel-vscode-80x30", "pad-ni-felt-xam-bac-au-45x40"],
+    hasVideo: 0,
+    videoTitle: null,
+    videoUrl: null,
+    stock: 28,
+  },
+  {
+    id: "prod-pad-da-pu-minimal",
+    slug: "pad-da-pu-van-phong-45x40",
+    name: "Pad Da PU 2 Mặt Tối Giản Đen Xám",
+    latinName: "NULLH2O Minimal · Da PU Chống Nước · 45x40cm",
+    category: "Pad Cỡ Trung 45x40",
+    priceVnd: 99000,
+    originalPriceVnd: 125000,
+    weightLabel: "45x40(cm) · Da PU 2 mặt lật",
+    shortDesc:
+      "Tấm lót chuột da PU cao cấp 2 mặt lật màu Đen Tuyền và Xám Tro tối giản, kháng nước cà phê và vết mực 100%, chỉ cần lau khăn ẩm là sạch bóng ngay lập tức, lý tưởng cho bàn làm việc hiện đại và doanh nhân.",
+    primaryImage: IMG_DA_PU,
+    galleryImages: [IMG_DA_PU],
+    specs: [
+      { label: "Chất liệu", value: "Da PU tổng hợp cao cấp chống thấm hai mặt" },
+      { label: "Màu sắc", value: "Đen tuyền / Xám đá minimalist" },
+      { label: "Kích cỡ", value: "45x40(cm) · Dày 2mm" },
+      { label: "Tính năng", value: "Kháng nước 100%, không bám bụi, lật đổi màu linh hoạt" },
+    ],
+    details: [
+      {
+        title: "Chống nước tuyệt đối & dễ lau chùi",
+        content: "Phù hợp người hay uống cà phê hoặc trà tại bàn làm việc, không thấm nước vào lõi pad.",
+        defaultOpen: true,
+      },
+    ],
+    faqs: [],
+    relatedSlugs: ["pad-ni-felt-xam-bac-au-45x40", "pad-cong-thai-hoc-ke-tay", "pad-phim-tat-excel-vscode-80x30"],
+    hasVideo: 1,
+    videoTitle: "Test chống nước cà phê & đổi 2 mặt Da PU Minimal",
+    videoUrl: null,
+    stock: 30,
+  },
+  {
+    id: "prod-pad-ni-felt-bac-au",
+    slug: "pad-ni-felt-xam-bac-au-45x40",
+    name: "Pad Nỉ Felt Xám Bắc Âu Scandinavian 45x40",
+    latinName: "NULLH2O Nordic · Len Nỉ Ép · 45x40cm",
+    category: "Pad Cỡ Trung 45x40",
+    priceVnd: 129000,
+    originalPriceVnd: 159000,
+    weightLabel: "45x40(cm) · Nỉ ép cao cấp",
+    shortDesc:
+      "Thảm trải bàn chất liệu nỉ ép wool felt màu xám tro phong cách Bắc Âu Scandinavian tối giản, giúp giữ chắc bàn phím cơ, triệt âm vang gõ phím và tạo cảm giác ấm áp mộc mạc cho góc setup bàn gỗ.",
+    primaryImage: IMG_NI_FELT,
+    galleryImages: [IMG_NI_FELT],
+    specs: [
+      { label: "Chất liệu", value: "Vải nỉ len tổng hợp ép mật độ cao 4mm" },
+      { label: "Màu sắc", value: "Xám lông chuột Bắc Âu" },
+      { label: "Kích cỡ", value: "45x40(cm) · Kèm tab da trang trí" },
+      { label: "Phong cách", value: "Scandinavian Minimalist, bàn gỗ, Mac setup" },
+    ],
+    details: [],
+    faqs: [],
+    relatedSlugs: ["pad-da-pu-van-phong-45x40", "pad-cong-thai-hoc-ke-tay", "pad-kanagawa-song-than-80x30"],
+    hasVideo: 0,
+    videoTitle: null,
+    videoUrl: null,
+    stock: 20,
+  },
+  {
+    id: "prod-pad-phi-hanh-gia",
+    slug: "pad-vu-tru-phi-hanh-gia-45x40",
+    name: "Pad Vũ Trụ Phi Hành Gia Tinh Vân 45x40",
+    latinName: "NULLH2O Cosmos · Sci-Fi Tím Xanh · 45x40cm",
+    category: "Pad Cỡ Trung 45x40",
+    priceVnd: 109000,
+    originalPriceVnd: 139000,
+    weightLabel: "45x40(cm) · Vải Smooth Speed",
+    shortDesc:
+      "Pad chuột họa tiết Phi hành gia trôi giữa dải ngân hà tinh vân tím xanh huyền bí, bề mặt vải Smooth Speed di chuột nhẹ lướt nhanh, bo viền chắc chắn, chống trượt và chống nước dành cho bạn trẻ yêu không gian vũ trụ sci-fi.",
+    primaryImage: IMG_VU_TRU,
+    galleryImages: [IMG_VU_TRU],
+    specs: [
+      { label: "Chất liệu", value: "Vải Smooth Glide + Đế cao su chống trượt 3mm" },
+      { label: "Màu sắc", value: "Tím thiên hà & xanh tinh vân" },
+      { label: "Kích cỡ", value: "45x40(cm)" },
+      { label: "Phong cách", value: "Khoa học viễn tưởng, gaming nhẹ nhàng, setup đèn LED tím xanh" },
+    ],
+    details: [],
+    faqs: [],
+    relatedSlugs: ["pad-kanagawa-song-than-80x30", "pad-gaming-esports-carbon-90x40", "pad-meo-den-deskmat-80x30"],
+    hasVideo: 0,
+    videoTitle: null,
+    videoUrl: null,
+    stock: 25,
+  },
+  {
+    id: "prod-pad-kanagawa",
+    slug: "pad-kanagawa-song-than-80x30",
+    name: "Pad Sóng Thần Kanagawa Ukiyo-e 80x30",
+    latinName: "NULLH2O Art · Xanh Nước Biển Nhật Bản · 80x30cm",
+    category: "Pad Deskmat 80x30",
+    priceVnd: 165000,
+    originalPriceVnd: 199000,
+    weightLabel: "80x30(cm) · Tranh Nhật chống nước",
+    shortDesc:
+      "Deskmat nghệ thuật lấy cảm hứng từ bức họa Sóng Lớn ngoài khơi Kanagawa với tông màu xanh dương nước biển sâu và bọt sóng trắng Nhật Bản Ukiyo-e. Chống thấm nước, bo viền tỉ mỉ, kê trọn bàn phím cơ và chuột.",
+    primaryImage: IMG_KANAGAWA,
+    galleryImages: [IMG_KANAGAWA],
+    specs: [
+      { label: "Chất liệu", value: "Vải mịn Jacquard in chuyển nhiệt sắc nét, dày 4mm" },
+      { label: "Màu sắc", value: "Xanh dương nước biển & kem Nhật cổ điển" },
+      { label: "Kích cỡ", value: "80x30(cm) · Deskmat toàn bàn" },
+      { label: "Phong cách", value: "Nghệ thuật Nhật Bản Ukiyo-e, biển xanh đại dương" },
+    ],
+    details: [
+      {
+        title: "Họa tiết Sóng Thần xanh biển sắc nét",
+        content: "Tông xanh navy pha bọt sóng trắng mang lại điểm nhấn nghệ thuật dịu mắt cho bàn làm việc và gaming.",
+        defaultOpen: true,
+      },
+    ],
+    faqs: [],
+    relatedSlugs: ["pad-vu-tru-phi-hanh-gia-45x40", "pad-meo-den-deskmat-80x30", "pad-gaming-esports-carbon-90x40"],
+    hasVideo: 1,
+    videoTitle: "Cận cảnh bề mặt tranh Sóng Thần Kanagawa 80x30",
+    videoUrl: null,
+    stock: 22,
+  },
+  {
+    id: "prod-pad-phim-tat-office",
+    slug: "pad-phim-tat-excel-vscode-80x30",
+    name: "Pad Phím Tắt Excel, Windows & VSCode 80x30",
+    latinName: "NULLH2O Productivity · Cheat-Sheet Đen · 80x30cm",
+    category: "Pad Deskmat 80x30",
+    priceVnd: 145000,
+    originalPriceVnd: 175000,
+    weightLabel: "80x30(cm) · In bảng phím tắt",
+    shortDesc:
+      "Deskmat nền đen in sẵn bảng tổng hợp phím tắt thông dụng của Excel, Word, Windows và VSCode giúp sinh viên, kế toán, dân văn phòng và lập trình viên tăng tốc thao tác công việc hằng ngày, chống thấm nước và bền màu.",
+    primaryImage: IMG_PHIM_TAT,
+    galleryImages: [IMG_PHIM_TAT],
+    specs: [
+      { label: "Chất liệu", value: "Vải chống nước, mực in sắc nét chống phai, dày 3mm" },
+      { label: "Màu sắc", value: "Đen tuyền phối chữ trắng vàng dễ đọc" },
+      { label: "Kích cỡ", value: "80x30(cm)" },
+      { label: "Đối tượng", value: "Lập trình viên, kế toán, sinh viên IT & văn phòng" },
+    ],
+    details: [],
+    faqs: [],
+    relatedSlugs: ["pad-da-pu-van-phong-45x40", "pad-cong-thai-hoc-ke-tay", "pad-ni-felt-xam-bac-au-45x40"],
+    hasVideo: 0,
+    videoTitle: null,
+    videoUrl: null,
+    stock: 27,
+  },
+  {
+    id: "prod-pad-esports-carbon",
+    slug: "pad-gaming-esports-carbon-90x40",
+    name: "Pad Gaming eSports Poron Carbon 90x40",
+    latinName: "NULLH2O eSports · Speed Đen Đỏ · 90x40cm",
+    category: "Pad Gaming Pro 90x40",
+    priceVnd: 279000,
+    originalPriceVnd: 329000,
+    weightLabel: "90x40(cm) · Đế Poron Nhật 4.5mm",
+    shortDesc:
+      "Pad chuột thi đấu eSports chuyên nghiệp cỡ XXL 90x40cm thiết kế tối giản sợi Carbon Đen phối viền Đỏ rực, không họa tiết rối mắt, bề mặt micro-weave Speed ma sát siêu thấp cùng đế Poron hít bàn chuẩn FPS Valorant/CS2.",
+    primaryImage: IMG_ESPORTS_CARBON,
+    galleryImages: [IMG_ESPORTS_CARBON],
+    specs: [
+      { label: "Chất liệu", value: "Sợi Carbon Micro-Weave + Đế Poron siêu bám" },
+      { label: "Màu sắc", value: "Đen Carbon viền đỏ thể thao" },
+      { label: "Kích cỡ", value: "90x40(cm) · Dày 4.5mm viền chìm" },
+      { label: "Đối tượng", value: "Game thủ FPS/MOBA thi đấu chuyên nghiệp" },
+    ],
+    details: [],
+    faqs: [],
+    relatedSlugs: ["pad-meo-den-gaming-pro-90x40", "pad-kanagawa-song-than-80x30", "pad-vu-tru-phi-hanh-gia-45x40"],
+    hasVideo: 1,
+    videoTitle: "Test tốc độ rê chuột micro-weave trên Pad Carbon eSports",
+    videoUrl: null,
+    stock: 14,
   },
 ];
 
@@ -478,13 +561,6 @@ async function ensureUsersSeeded(db: AppDb): Promise<void> {
 
 async function ensureAgentCommerceSeeded(db: AppDb): Promise<void> {
   const now = new Date().toISOString();
-
-  const existingOffers = await db.get<{ cnt: number }>(
-    "SELECT COUNT(*) as cnt FROM agent_offers",
-  );
-  if ((existingOffers?.cnt ?? 0) > 0) {
-    return;
-  }
 
   const shops = [
     {
@@ -564,7 +640,15 @@ async function ensureAgentCommerceSeeded(db: AppDb): Promise<void> {
     category: string;
     price_vnd: number;
     stock: number;
-  }>("SELECT id, name, category, price_vnd, stock FROM products WHERE is_active = 1");
+  }>(
+    `SELECT p.id, p.name, p.category, p.price_vnd, p.stock
+     FROM products p
+     WHERE p.is_active = 1
+       AND NOT EXISTS (SELECT 1 FROM agent_offers o WHERE o.product_id = p.id)`,
+  );
+  if (allProducts.length === 0) {
+    return;
+  }
 
   const insertOfferSql = `
     INSERT OR IGNORE INTO agent_offers (
@@ -723,45 +807,57 @@ async function ensureVouchersSeeded(db: AppDb): Promise<void> {
 export async function seedDatabase(db: AppDb): Promise<void> {
   const now = new Date().toISOString();
 
-  const existingProducts = await db.get<{ cnt: number }>(
-    "SELECT COUNT(*) as cnt FROM products",
-  );
-  if ((existingProducts?.cnt ?? 0) === 0) {
-    const insertProductSql = `
-      INSERT OR IGNORE INTO products (
-        id, slug, name, latin_name, category, price_vnd, original_price_vnd,
-        weight_label, short_desc, primary_image, gallery_json, specs_json,
-        details_json, faqs_json, related_slugs_json, has_video, video_title,
-        video_url, stock, is_active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-    `;
+  const insertProductSql = `
+    INSERT OR IGNORE INTO products (
+      id, slug, name, latin_name, category, price_vnd, original_price_vnd,
+      weight_label, short_desc, primary_image, gallery_json, specs_json,
+      details_json, faqs_json, related_slugs_json, has_video, video_title,
+      video_url, stock, is_active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+  `;
 
-    for (const p of SEED_PRODUCTS) {
-      await db.run(
-        insertProductSql,
-        p.id,
-        p.slug,
-        p.name,
-        p.latinName,
-        p.category,
-        p.priceVnd,
-        p.originalPriceVnd,
-        p.weightLabel,
-        p.shortDesc,
-        p.primaryImage,
-        JSON.stringify(p.galleryImages),
-        JSON.stringify(p.specs),
-        JSON.stringify(p.details),
-        JSON.stringify(p.faqs),
-        JSON.stringify(p.relatedSlugs),
-        p.hasVideo,
-        p.videoTitle,
-        p.videoUrl,
-        p.stock,
-        now,
-        now,
-      );
-    }
+  for (const p of SEED_PRODUCTS) {
+    await db.run(
+      insertProductSql,
+      p.id,
+      p.slug,
+      p.name,
+      p.latinName,
+      p.category,
+      p.priceVnd,
+      p.originalPriceVnd,
+      p.weightLabel,
+      p.shortDesc,
+      p.primaryImage,
+      JSON.stringify(p.galleryImages),
+      JSON.stringify(p.specs),
+      JSON.stringify(p.details),
+      JSON.stringify(p.faqs),
+      JSON.stringify(p.relatedSlugs),
+      p.hasVideo,
+      p.videoTitle,
+      p.videoUrl,
+      p.stock,
+      now,
+      now,
+    );
+  }
+
+  // Deactivate legacy excessive size duplicates and keep kept products' related_slugs updated
+  for (const dupId of LEGACY_DUPLICATE_PRODUCT_IDS) {
+    await db.run(
+      "UPDATE products SET is_active = 0, updated_at = ? WHERE id = ? AND is_active = 1",
+      now,
+      dupId,
+    );
+    await db.run("DELETE FROM product_embeddings WHERE product_id = ?", dupId);
+  }
+  for (const p of SEED_PRODUCTS) {
+    await db.run(
+      "UPDATE products SET related_slugs_json = ? WHERE id = ?",
+      JSON.stringify(p.relatedSlugs),
+      p.id,
+    );
   }
 
   const existingOrders = await db.get<{ cnt: number }>(

@@ -67,10 +67,10 @@ async function main() {
   try {
     await waitForServer();
 
-    // 1. Verify catalog has 13 seeded products across 4 categories
+    // 1. Verify catalog has 15 diversified seeded products across 4 categories
     const catalogRes = await fetch(`${BASE}/api/products`).then((r) => r.json());
     assert.equal(catalogRes.ok, true);
-    assert.equal(catalogRes.data.items.length, 13);
+    assert.equal(catalogRes.data.items.length, 15);
     const cats = new Set(catalogRes.data.items.map((p) => p.category));
     assert.equal(cats.size, 4);
 

@@ -45,14 +45,14 @@ const PROMPT_STARTERS = [
       "Tôi thích phong cách dễ thương màu hồng pastel hoặc chó corgi để tặng bạn gái, tư vấn giúp tôi vài mẫu kèm giá nhé.",
   },
   {
-    title: "Pad mèo đen nền xanh chống nước",
+    title: "Pad màu xanh biển hoặc họa tiết hổ",
     prompt:
-      "Bên mình có pad chuột hình mèo đen nền xanh chống nước không? So sánh các phiên bản kích cỡ & giá giúp tôi.",
+      "Tôi muốn tìm pad chuột tông xanh nước biển như Sóng Thần Kanagawa hoặc dòng Pad Hổ/Mèo, tư vấn giúp tôi nhé.",
   },
   {
-    title: "Deskmat trải bàn phím cơ & chơi game",
+    title: "Pad văn phòng da PU / công thái học",
     prompt:
-      "Tôi muốn tìm thảm lót bàn cỡ lớn 80x30 hoặc 90x40 để kê cả bàn phím cơ và chơi game dưới 200k.",
+      "Tôi làm văn phòng hay mỏi cổ tay và thích góc bàn tối giản, có mẫu kê tay hoặc da PU/nỉ felt không?",
   },
   {
     title: "So sánh shop & đặt mua định kỳ",

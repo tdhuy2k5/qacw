@@ -47,6 +47,62 @@ const CHAT_ENABLED_TOOL_NAMES = new Set([
   "validate_voucher",
 ]);
 
+function mergeInterleavedProducts(
+  batches: ProductSummary[][],
+): ProductSummary[] | undefined {
+  if (batches.length === 0) return undefined;
+  const maxLen = Math.max(...batches.map((b) => b.length));
+  const seenIds = new Set<string>();
+  const merged: ProductSummary[] = [];
+
+  for (let i = 0; i < maxLen; i += 1) {
+    for (const batch of batches) {
+      const item = batch[i];
+      if (!item || seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged.length > 0 ? merged : undefined;
+}
+
+function selectDiverseSuggestedProducts(
+  candidates: ProductSummary[],
+  maxCount = 3,
+): ProductSummary[] {
+  const uniqueById: ProductSummary[] = [];
+  const seenIds = new Set<string>();
+  for (const item of candidates) {
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    uniqueById.push(item);
+  }
+
+  const chosen: ProductSummary[] = [];
+  const chosenIds = new Set<string>();
+  const seenGroups = new Set<string>();
+
+  // Pass 1: maximize design-family diversity (each design family has its own primaryImage)
+  for (const item of uniqueById) {
+    if (chosen.length >= maxCount) break;
+    const groupKey = item.primaryImage || item.id;
+    if (seenGroups.has(groupKey)) continue;
+    seenGroups.add(groupKey);
+    chosen.push(item);
+    chosenIds.add(item.id);
+  }
+
+  // Pass 2: fill any remaining slots when fewer than maxCount distinct design families matched
+  for (const item of uniqueById) {
+    if (chosen.length >= maxCount) break;
+    if (chosenIds.has(item.id)) continue;
+    chosen.push(item);
+    chosenIds.add(item.id);
+  }
+
+  return chosen;
+}
+
 function toGeminiSchema(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(toGeminiSchema);
   if (!node || typeof node !== "object") return node;
@@ -253,7 +309,7 @@ async function generateGeminiRagReply(
   let capturedComparison: AgentCompareOffersResult | undefined;
   let capturedRule: AgentRecurringRule | undefined;
   let capturedOrder: AgentOrderSummary | undefined;
-  let capturedListedProducts: ProductSummary[] | undefined;
+  const listedProductBatches: ProductSummary[][] = [];
 
   for (let round = 0; round < 5; round += 1) {
     const { json, modelUsed } = await callGeminiWithFallback(apiKey, activeModel, {
@@ -296,7 +352,7 @@ async function generateGeminiRagReply(
         comparison: capturedComparison,
         createdRule: capturedRule,
         agentOrder: capturedOrder,
-        listedProducts: capturedListedProducts,
+        listedProducts: mergeInterleavedProducts(listedProductBatches),
       };
     }
 
@@ -351,7 +407,10 @@ async function generateGeminiRagReply(
         const orderRes = structured as { order?: AgentOrderSummary };
         if (orderRes.order) capturedOrder = orderRes.order;
       } else if (toolName === "list_products" && Array.isArray(structured)) {
-        capturedListedProducts = structured as ProductSummary[];
+        const items = structured as ProductSummary[];
+        if (items.length > 0) {
+          listedProductBatches.push(items);
+        }
       }
 
       responseParts.push({
@@ -433,8 +492,8 @@ export async function chatWithHerbalist(
 
   const startedAt = Date.now();
   try {
-    const { results: ragHits, ragMode } = await retrieveRelevantProducts(cleanMsg, 3);
-    const suggestedProducts = ragHits.map((r) => r.product);
+    const { results: ragHits, ragMode } = await retrieveRelevantProducts(cleanMsg, 8);
+    const ragProducts = ragHits.map((r) => r.product);
     const ragContext = ragHits
       .map(
         (r, idx) =>
@@ -459,8 +518,8 @@ export async function chatWithHerbalist(
         ? [geminiRes.comparison.product]
         : []
       : geminiRes.listedProducts && geminiRes.listedProducts.length > 0
-        ? geminiRes.listedProducts.slice(0, 3)
-        : suggestedProducts;
+        ? selectDiverseSuggestedProducts(geminiRes.listedProducts, 3)
+        : selectDiverseSuggestedProducts(ragProducts, 3);
 
     const toolsTag =
       geminiRes.mcpToolsCalled.length > 0

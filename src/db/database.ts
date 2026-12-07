@@ -268,6 +268,8 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
       vCnt: number;
       aCnt: number;
       hasOldGuest: number;
+      hasDiverseCatalog: number;
+      staleDupCnt: number;
     }>(
       `SELECT
         (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email') AS hasUserEmail,
@@ -277,7 +279,9 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         (SELECT COUNT(*) FROM users) AS uCnt,
         (SELECT COUNT(*) FROM vouchers) AS vCnt,
         (SELECT COUNT(*) FROM agent_offers) AS aCnt,
-        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'guest_addresses') AS hasOldGuest`,
+        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'guest_addresses') AS hasOldGuest,
+        (SELECT COUNT(*) FROM products WHERE id = 'prod-pad-kanagawa' AND is_active = 1) AS hasDiverseCatalog,
+        (SELECT COUNT(*) FROM products WHERE id IN ('prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid') AND is_active = 1) AS staleDupCnt`,
     );
     return Boolean(
       row &&
@@ -288,7 +292,9 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         Number(row.pCnt) > 0 &&
         Number(row.uCnt) > 0 &&
         Number(row.vCnt) > 0 &&
-        Number(row.aCnt) > 0,
+        Number(row.aCnt) > 0 &&
+        Number(row.hasDiverseCatalog) >= 1 &&
+        Number(row.staleDupCnt) === 0,
     );
   } catch {
     return false;
