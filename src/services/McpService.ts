@@ -103,6 +103,77 @@ function selectDiverseSuggestedProducts(
   return chosen;
 }
 
+function resolveSuggestedProductsFromReply(params: {
+  replyText: string;
+  recommendedCardRefs: string[];
+  activeCatalog: ProductSummary[];
+  ragProducts: ProductSummary[];
+  listedProducts?: ProductSummary[];
+}): ProductSummary[] {
+  const bySlug = new Map<string, ProductSummary>();
+  const byId = new Map<string, ProductSummary>();
+  for (const p of params.activeCatalog) {
+    bySlug.set(p.slug.toLowerCase(), p);
+    byId.set(p.id.toLowerCase(), p);
+  }
+
+  // 1. Single Source of Truth: explicit [[CARDS: ...]] emitted by AI to match its answer
+  if (params.recommendedCardRefs.length > 0) {
+    const resolvedFromTag: ProductSummary[] = [];
+    for (const ref of params.recommendedCardRefs) {
+      const key = ref.toLowerCase();
+      const matched = bySlug.get(key) ?? byId.get(key);
+      if (matched) resolvedFromTag.push(matched);
+    }
+    if (resolvedFromTag.length > 0) {
+      return selectDiverseSuggestedProducts(resolvedFromTag, 3);
+    }
+  }
+
+  // 2. Fallback if model omitted tag: match active product names/slugs actually cited in replyText (in order of appearance)
+  const lowerReply = params.replyText.toLowerCase();
+  const occupiedRanges: Array<[number, number]> = [];
+  const hits: Array<{ index: number; product: ProductSummary }> = [];
+  const sortedByNameLen = [...params.activeCatalog].sort(
+    (a, b) => b.name.length - a.name.length,
+  );
+
+  for (const prod of sortedByNameLen) {
+    const slugIdx = lowerReply.indexOf(prod.slug.toLowerCase());
+    if (slugIdx !== -1) {
+      hits.push({ index: slugIdx, product: prod });
+      continue;
+    }
+    const nameLower = prod.name.toLowerCase();
+    const idx = lowerReply.indexOf(nameLower);
+    if (idx === -1) continue;
+    const end = idx + nameLower.length;
+    const overlapsLonger = occupiedRanges.some(
+      ([s, e]) => idx >= s && end <= e,
+    );
+    if (overlapsLonger) continue;
+    occupiedRanges.push([idx, end]);
+    hits.push({ index: idx, product: prod });
+  }
+
+  if (hits.length > 0) {
+    hits.sort((a, b) => a.index - b.index);
+    return selectDiverseSuggestedProducts(
+      hits.map((h) => h.product),
+      3,
+    );
+  }
+
+  // 3. Final fallback when reply contains no specific product name (e.g. generic inquiry)
+  if (params.listedProducts && params.listedProducts.length > 0) {
+    return selectDiverseSuggestedProducts(
+      [...params.listedProducts, ...params.ragProducts],
+      3,
+    );
+  }
+  return selectDiverseSuggestedProducts(params.ragProducts, 3);
+}
+
 function toGeminiSchema(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(toGeminiSchema);
   if (!node || typeof node !== "object") return node;
@@ -175,6 +246,7 @@ interface GeminiToolExecResult {
   createdRule?: AgentRecurringRule;
   agentOrder?: AgentOrderSummary;
   listedProducts?: ProductSummary[];
+  recommendedCardRefs: string[];
 }
 
 interface GeminiRawResponse {
@@ -286,6 +358,7 @@ async function generateGeminiRagReply(
     "5. Nếu khách cần tra cứu đơn hàng, hướng dẫn khách dùng mã đơn (QACW-...) và số điện thoại tại /tra-cuu.",
     "6. Nếu khách hỏi về địa chỉ giao hàng đã lưu của họ, chỉ trả lời đúng theo NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP bên dưới.",
     "7. Trả lời bằng tiếng Việt trang nhã, rõ ràng, trình bày mạch lạc đầy đủ các shop đã so sánh hoặc lịch tự mua vừa tạo.",
+    "8. THẺ SẢN PHẨM ĐỒNG BỘ (BẮT BUỘC): Ở dòng cuối cùng của câu trả lời, nếu bạn đang tư vấn/liệt kê sản phẩm cho khách, hãy kết thúc bằng đúng 1 dòng tag kỹ thuật `[[CARDS: slug-1, slug-2, slug-3]]` liệt kê 1 đến 3 `slug` sản phẩm ĐẠI DIỆN CÂN BẰNG cho chính các dòng bạn vừa khuyên trong câu trả lời (ví dụ nếu khuyên cả Hổ, Mèo và Sóng Thần thì chọn đúng 1 slug Hổ + 1 slug Mèo + 1 slug Sóng Thần; ưu tiên sản phẩm đang có trong RAG/DB hiện tại). Chỉ bỏ qua tag này nếu bạn không tư vấn sản phẩm nào (ví dụ tra cứu đơn hàng).",
     ...(userAddressContext
       ? ["", "=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===", userAddressContext]
       : []),
@@ -335,7 +408,21 @@ async function generateGeminiRagReply(
         .map((p) => p.text ?? "")
         .join("")
         .trim();
-      const text = rawText.replace(/\n?\[Sản phẩm đã gợi ý:[^\]]*\]\s*$/g, "").trim();
+
+      const recommendedCardRefs: string[] = [];
+      const text = rawText
+        .replace(/\[\[CARDS:\s*([^\]]*)\]\]/gi, (_, inner: string) => {
+          for (const rawTok of inner.split(/[\s,;]+/)) {
+            const cleanTok = rawTok
+              .trim()
+              .replace(/^[`"']+|[`"']+$/g, "")
+              .replace(/^\/?san-pham\//i, "");
+            if (cleanTok) recommendedCardRefs.push(cleanTok);
+          }
+          return "";
+        })
+        .replace(/\n?\[Sản phẩm đã gợi ý:[^\]]*\]\s*$/g, "")
+        .trim();
 
       if (!text) {
         throw new ServiceError(
@@ -353,6 +440,7 @@ async function generateGeminiRagReply(
         createdRule: capturedRule,
         agentOrder: capturedOrder,
         listedProducts: mergeInterleavedProducts(listedProductBatches),
+        recommendedCardRefs,
       };
     }
 
@@ -492,12 +580,15 @@ export async function chatWithHerbalist(
 
   const startedAt = Date.now();
   try {
-    const { results: ragHits, ragMode } = await retrieveRelevantProducts(cleanMsg, 8);
+    const [{ results: ragHits, ragMode }, activeCatalog] = await Promise.all([
+      retrieveRelevantProducts(cleanMsg, 8),
+      listProducts(),
+    ]);
     const ragProducts = ragHits.map((r) => r.product);
     const ragContext = ragHits
       .map(
         (r, idx) =>
-          `[${idx + 1}] (score=${r.score}, vector=${r.provider})\n${r.chunkText}`,
+          `[${idx + 1}] id=${r.product.id} slug=${r.product.slug} (score=${r.score}, vector=${r.provider})\n${r.chunkText}`,
       )
       .join("\n\n");
 
@@ -517,9 +608,13 @@ export async function chatWithHerbalist(
       ? geminiRes.comparison?.product
         ? [geminiRes.comparison.product]
         : []
-      : geminiRes.listedProducts && geminiRes.listedProducts.length > 0
-        ? selectDiverseSuggestedProducts(geminiRes.listedProducts, 3)
-        : selectDiverseSuggestedProducts(ragProducts, 3);
+      : resolveSuggestedProductsFromReply({
+          replyText: geminiRes.text,
+          recommendedCardRefs: geminiRes.recommendedCardRefs,
+          activeCatalog,
+          ragProducts,
+          listedProducts: geminiRes.listedProducts,
+        });
 
     const toolsTag =
       geminiRes.mcpToolsCalled.length > 0
