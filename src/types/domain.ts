@@ -466,12 +466,14 @@ export interface VoucherPreviewResult {
   finalTotalVnd: number;
 }
 
-export type CustomPadSizeCode = "26x21" | "45x40" | "80x30" | "90x40";
+export type CustomPadSizeCode = string;
 
 export interface CustomPadSizeOption {
-  code: CustomPadSizeCode;
+  code: string;
   label: string;
   category: ProductCategory;
+  widthCm: number;
+  heightCm: number;
   dimensionsCm: string;
   priceVnd: number;
   aspectRatio: string;
@@ -484,7 +486,9 @@ export interface CustomPadConfigItem {
   orderCode: string | null;
   buyerName: string;
   productName: string;
-  sizeCode: CustomPadSizeCode;
+  sizeCode: string;
+  widthCm: number;
+  heightCm: number;
   sizeLabel: string;
   priceVnd: number;
   quantity: number;
@@ -499,7 +503,9 @@ export interface CustomPadConfigItem {
 }
 
 export interface CreateCustomPadOrderInput {
-  sizeCode: CustomPadSizeCode;
+  widthCm?: number;
+  heightCm?: number;
+  sizeCode?: string;
   imageData: string;
   sourceConfigId?: string | null;
   customerName: string;

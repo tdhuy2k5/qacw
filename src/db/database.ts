@@ -225,6 +225,59 @@ async function migrateExistingSchema(
   await db.exec("DROP TABLE IF EXISTS guest_addresses");
   await db.run("DELETE FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%'");
 
+  const customPadTable = await db.get<{ sql?: string }>(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders'",
+  );
+  if (customPadTable?.sql && customPadTable.sql.includes("CHECK (size_code IN")) {
+    const tx = await client.transaction("write");
+    const txDb = wrapExecutor(tx);
+    try {
+      await txDb.exec(`
+        CREATE TABLE custom_pad_orders_new (
+          id TEXT PRIMARY KEY,
+          order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
+          order_code TEXT,
+          buyer_name TEXT NOT NULL,
+          size_code TEXT NOT NULL,
+          size_label TEXT NOT NULL,
+          price_vnd INTEGER NOT NULL CHECK (price_vnd >= 0),
+          quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+          image_data TEXT NOT NULL,
+          source_config_id TEXT,
+          copies_count INTEGER NOT NULL DEFAULT 0 CHECK (copies_count >= 0),
+          is_public INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0, 1)),
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO custom_pad_orders_new (
+          id, order_id, order_code, buyer_name, size_code, size_label,
+          price_vnd, quantity, image_data, source_config_id, copies_count,
+          is_public, created_at
+        )
+        SELECT
+          id, order_id, order_code, buyer_name, size_code, size_label,
+          price_vnd, quantity, image_data, source_config_id, copies_count,
+          is_public, created_at
+        FROM custom_pad_orders;
+        DROP TABLE custom_pad_orders;
+        ALTER TABLE custom_pad_orders_new RENAME TO custom_pad_orders;
+        CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_public_created
+          ON custom_pad_orders(is_public, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_order_id
+          ON custom_pad_orders(order_id);
+      `);
+      await tx.commit();
+    } catch (err) {
+      try {
+        await tx.rollback();
+      } catch {
+        // Ignore rollback error
+      }
+      throw err;
+    } finally {
+      tx.close();
+    }
+  }
+
   // Backfill first default address into user_addresses for existing users with shipping_address
   const usersToBackfill = await db.all<{
     id: string;
@@ -273,6 +326,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
       staleDupCnt: number;
       hasCustomPadTable: number;
       fakeCustomSeedCnt: number;
+      hasFlexibleCustomSize: number;
     }>(
       `SELECT
         (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email') AS hasUserEmail,
@@ -286,7 +340,8 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         (SELECT COUNT(*) FROM products WHERE id = 'prod-pad-kanagawa' AND is_active = 1) AS hasDiverseCatalog,
         (SELECT COUNT(*) FROM products WHERE id IN ('prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid') AND is_active = 1) AS staleDupCnt,
         (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders') AS hasCustomPadTable,
-        (SELECT COUNT(*) FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%') AS fakeCustomSeedCnt`,
+        (SELECT COUNT(*) FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%') AS fakeCustomSeedCnt,
+        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders' AND sql NOT LIKE '%CHECK (size_code IN%') AS hasFlexibleCustomSize`,
     );
     return Boolean(
       row &&
@@ -301,7 +356,8 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         Number(row.hasDiverseCatalog) >= 1 &&
         Number(row.staleDupCnt) === 0 &&
         Number(row.hasCustomPadTable) >= 1 &&
-        Number(row.fakeCustomSeedCnt) === 0,
+        Number(row.fakeCustomSeedCnt) === 0 &&
+        Number(row.hasFlexibleCustomSize) >= 1,
     );
   } catch {
     return false;

@@ -2,8 +2,13 @@ import crypto from "node:crypto";
 import { type AppDb, getDb, withTransaction } from "@/db/database";
 import {
   buildSizeOptionsFromCategoryPrices,
-  categoryToCustomSizeCode,
-  getCustomPadSizeTemplate,
+  calculateCustomPadPriceFromTiers,
+  categoryToDimensions,
+  MAX_PAD_HEIGHT_CM,
+  MAX_PAD_WIDTH_CM,
+  MIN_PAD_HEIGHT_CM,
+  MIN_PAD_WIDTH_CM,
+  parseSizeCodeDimensions,
 } from "@/lib/custom-pad-sizes";
 import { ServiceError } from "@/lib/errors";
 import { isValidVnPhone, maskPhone, normalizePhone } from "@/lib/format";
@@ -12,7 +17,6 @@ import { redeemVoucherInTx } from "@/services/VoucherService";
 import type {
   CreateCustomPadOrderInput,
   CustomPadConfigItem,
-  CustomPadSizeCode,
   CustomPadSizeOption,
   OrderChannel,
   OrderStatus,
@@ -31,7 +35,7 @@ interface CustomPadDbRow {
   order_id: string | null;
   order_code: string | null;
   buyer_name: string;
-  size_code: CustomPadSizeCode;
+  size_code: string;
   size_label: string;
   price_vnd: number;
   quantity: number;
@@ -80,6 +84,46 @@ export async function getCustomPadSizeOptions(
   const db = dbArg ?? (await getDb());
   const priceMap = await getCategoryPriceMap(db);
   return buildSizeOptionsFromCategoryPrices(priceMap);
+}
+
+function resolveDimensionsInput(input: CreateCustomPadOrderInput): {
+  widthCm: number;
+  heightCm: number;
+  sizeCode: string;
+  sizeLabel: string;
+} {
+  let w = input.widthCm != null ? Math.round(Number(input.widthCm)) : NaN;
+  let h = input.heightCm != null ? Math.round(Number(input.heightCm)) : NaN;
+
+  if ((!Number.isFinite(w) || !Number.isFinite(h)) && input.sizeCode) {
+    const parsed = parseSizeCodeDimensions(input.sizeCode);
+    if (parsed) {
+      w = Math.round(parsed.widthCm);
+      h = Math.round(parsed.heightCm);
+    }
+  }
+
+  if (
+    !Number.isFinite(w) ||
+    !Number.isFinite(h) ||
+    w < MIN_PAD_WIDTH_CM ||
+    w > MAX_PAD_WIDTH_CM ||
+    h < MIN_PAD_HEIGHT_CM ||
+    h > MAX_PAD_HEIGHT_CM
+  ) {
+    throw new ServiceError(
+      "VALIDATION_ERROR",
+      `Kích thước pad phải là số nguyên từ ${MIN_PAD_WIDTH_CM}–${MAX_PAD_WIDTH_CM} cm (ngang) và ${MIN_PAD_HEIGHT_CM}–${MAX_PAD_HEIGHT_CM} cm (dọc).`,
+      400,
+    );
+  }
+
+  return {
+    widthCm: w,
+    heightCm: h,
+    sizeCode: `${w}x${h}`,
+    sizeLabel: `${w}×${h} cm`,
+  };
 }
 
 function generateCustomOrderCode(): string {
@@ -178,37 +222,43 @@ export async function listPublicPlacedOrdersAndSizes(params?: {
     );
   }
 
-  const customMapped: CustomPadConfigItem[] = customRows.map((c) => ({
-    id: c.id,
-    sourceType: "custom",
-    orderCode: c.order_code,
-    buyerName: c.buyer_name,
-    productName: `Pad Custom ${c.size_label}`,
-    sizeCode: c.size_code,
-    sizeLabel: c.size_label,
-    priceVnd: c.price_vnd,
-    quantity: c.quantity,
-    imageData: c.image_data,
-    channel: c.channel ?? "Web",
-    orderStatus: c.order_status ?? "new",
-    sourceConfigId: c.source_config_id,
-    copiesCount: c.copies_count,
-    sameConfigCount: 1 + c.copies_count,
-    isPublic: true,
-    createdAt: c.created_at,
-  }));
+  const customMapped: CustomPadConfigItem[] = customRows.map((c) => {
+    const dims = parseSizeCodeDimensions(c.size_code) ?? { widthCm: 80, heightCm: 30 };
+    return {
+      id: c.id,
+      sourceType: "custom",
+      orderCode: c.order_code,
+      buyerName: c.buyer_name,
+      productName: `Pad Custom ${c.size_label}`,
+      sizeCode: c.size_code,
+      widthCm: dims.widthCm,
+      heightCm: dims.heightCm,
+      sizeLabel: c.size_label,
+      priceVnd: c.price_vnd,
+      quantity: c.quantity,
+      imageData: c.image_data,
+      channel: c.channel ?? "Web",
+      orderStatus: c.order_status ?? "new",
+      sourceConfigId: c.source_config_id,
+      copiesCount: c.copies_count,
+      sameConfigCount: 1 + c.copies_count,
+      isPublic: true,
+      createdAt: c.created_at,
+    };
+  });
 
   const catalogMapped: CustomPadConfigItem[] = catalogRows.map((row) => {
-    const sizeCode = categoryToCustomSizeCode(row.category);
-    const tpl = getCustomPadSizeTemplate(sizeCode);
+    const dims = categoryToDimensions(row.category);
     return {
       id: `oi-${row.order_item_id}`,
       sourceType: "catalog_order",
       orderCode: row.order_code,
       buyerName: row.customer_name,
       productName: row.product_name,
-      sizeCode,
-      sizeLabel: tpl?.label ?? row.category,
+      sizeCode: dims.code,
+      widthCm: dims.widthCm,
+      heightCm: dims.heightCm,
+      sizeLabel: dims.label,
       priceVnd: row.unit_price_vnd,
       quantity: row.quantity,
       imageData: row.primary_image,
@@ -226,7 +276,12 @@ export async function listPublicPlacedOrdersAndSizes(params?: {
 
   const filterSize = params?.sizeCode?.trim();
   if (filterSize && filterSize !== "all") {
-    combined = combined.filter((item) => item.sizeCode === filterSize);
+    if (filterSize === "custom_other") {
+      const stdCodes = new Set(sizeOptions.map((s) => s.code));
+      combined = combined.filter((item) => !stdCodes.has(item.sizeCode));
+    } else {
+      combined = combined.filter((item) => item.sizeCode === filterSize);
+    }
   }
 
   if (params?.sort === "popular") {
@@ -261,15 +316,7 @@ export async function createCustomPadOrder(
   order: OrderSummary;
   customConfig: CustomPadConfigItem;
 }> {
-  const template = getCustomPadSizeTemplate(input.sizeCode);
-  if (!template) {
-    throw new ServiceError(
-      "VALIDATION_ERROR",
-      "Vui lòng chọn kích thước pad chuột hợp lệ (26x21, 45x40, 80x30 hoặc 90x40).",
-      400,
-    );
-  }
-
+  const dims = resolveDimensionsInput(input);
   const cleanImage = validateAndSanitizeImage(input.imageData);
   const customerName = input.customerName?.trim() ?? "";
   const customerPhone = input.customerPhone?.trim() ?? "";
@@ -295,14 +342,19 @@ export async function createCustomPadOrder(
 
   return withTransaction(async (db) => {
     const sizeOptions = await getCustomPadSizeOptions(db);
-    const matchedSize = sizeOptions.find((s) => s.code === template.code);
-    if (!matchedSize) {
+    if (sizeOptions.length === 0) {
       throw new ServiceError(
         "PRODUCT_NOT_FOUND",
-        `Hiện chưa có sản phẩm kích thước ${template.label} trong danh mục cửa hàng.`,
+        "Chưa có dữ liệu giá sản phẩm trong cửa hàng.",
         404,
       );
     }
+
+    const computedPriceVnd = calculateCustomPadPriceFromTiers(
+      dims.widthCm,
+      dims.heightCm,
+      sizeOptions,
+    );
 
     const now = new Date().toISOString();
     const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
@@ -320,7 +372,7 @@ export async function createCustomPadOrder(
       }
     }
 
-    const subtotalVnd = matchedSize.priceVnd;
+    const subtotalVnd = computedPriceVnd;
     let discountVnd = 0;
     let appliedVoucherCode: string | null = null;
 
@@ -336,10 +388,10 @@ export async function createCustomPadOrder(
     }
 
     const totalVnd = Math.max(0, subtotalVnd - discountVnd);
-    const itemsSummary = `Pad Custom ${matchedSize.label} (In theo ảnh riêng) x1`;
+    const itemsSummary = `Pad Custom ${dims.sizeLabel} (In theo ảnh riêng) x1`;
     const customTag = validSourceId
-      ? `[Pad Custom ${matchedSize.code} · Chọn giống mẫu ${validSourceId}]`
-      : `[Pad Custom ${matchedSize.code} · Ảnh đặt in riêng]`;
+      ? `[Pad Custom ${dims.sizeCode} · Chọn giống mẫu ${validSourceId}]`
+      : `[Pad Custom ${dims.sizeCode} · Ảnh đặt in riêng]`;
     const voucherTag = appliedVoucherCode
       ? `[Voucher ${appliedVoucherCode}: giảm ${discountVnd.toLocaleString("vi-VN")} ₫]`
       : "";
@@ -385,9 +437,9 @@ export async function createCustomPadOrder(
       orderId,
       orderCode,
       publicBuyerName,
-      matchedSize.code,
-      matchedSize.label,
-      matchedSize.priceVnd,
+      dims.sizeCode,
+      dims.sizeLabel,
+      computedPriceVnd,
       cleanImage,
       validSourceId,
       now,
@@ -415,10 +467,12 @@ export async function createCustomPadOrder(
       sourceType: "custom",
       orderCode,
       buyerName: publicBuyerName,
-      productName: `Pad Custom ${matchedSize.label}`,
-      sizeCode: matchedSize.code,
-      sizeLabel: matchedSize.label,
-      priceVnd: matchedSize.priceVnd,
+      productName: `Pad Custom ${dims.sizeLabel}`,
+      sizeCode: dims.sizeCode,
+      widthCm: dims.widthCm,
+      heightCm: dims.heightCm,
+      sizeLabel: dims.sizeLabel,
+      priceVnd: computedPriceVnd,
       quantity: 1,
       imageData: cleanImage,
       channel: "Web",
@@ -449,8 +503,8 @@ export async function createCustomPadOrder(
       updatedAt: now,
       customPadPreview: {
         id: customId,
-        sizeCode: matchedSize.code,
-        sizeLabel: matchedSize.label,
+        sizeCode: dims.sizeCode,
+        sizeLabel: dims.sizeLabel,
         imageData: cleanImage,
         isPublic: true,
       },

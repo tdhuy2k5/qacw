@@ -1,13 +1,16 @@
-import type {
-  CustomPadSizeCode,
-  CustomPadSizeOption,
-  ProductCategory,
-} from "@/types/domain";
+import type { CustomPadSizeOption, ProductCategory } from "@/types/domain";
+
+export const MIN_PAD_WIDTH_CM = 15;
+export const MAX_PAD_WIDTH_CM = 160;
+export const MIN_PAD_HEIGHT_CM = 15;
+export const MAX_PAD_HEIGHT_CM = 100;
 
 export interface CustomPadSizeTemplate {
-  code: CustomPadSizeCode;
+  code: string;
   label: string;
   category: ProductCategory;
+  widthCm: number;
+  heightCm: number;
   dimensionsCm: string;
   aspectRatio: string;
   subtitle: string;
@@ -16,55 +19,79 @@ export interface CustomPadSizeTemplate {
 export const CUSTOM_PAD_SIZE_TEMPLATES: CustomPadSizeTemplate[] = [
   {
     code: "26x21",
-    label: "Mini 26x21 cm",
+    label: "26×21 cm",
     category: "Pad Mini 26x21",
-    dimensionsCm: "26 × 21 cm · Dày 3mm",
+    widthCm: 26,
+    heightCm: 21,
+    dimensionsCm: "26 × 21 cm",
     aspectRatio: "26 / 21",
-    subtitle: "Nhỏ gọn mang theo laptop, văn phòng",
+    subtitle: "Mini gọn nhẹ",
   },
   {
     code: "45x40",
-    label: "Cỡ Trung 45x40 cm",
+    label: "45×40 cm",
     category: "Pad Cỡ Trung 45x40",
-    dimensionsCm: "45 × 40 cm · Dày 4mm",
+    widthCm: 45,
+    heightCm: 40,
+    dimensionsCm: "45 × 40 cm",
     aspectRatio: "45 / 40",
-    subtitle: "Rộng rãi cho thiết kế & gaming FPS",
+    subtitle: "Cỡ trung FPS",
   },
   {
     code: "80x30",
-    label: "Deskmat 80x30 cm",
+    label: "80×30 cm",
     category: "Pad Deskmat 80x30",
-    dimensionsCm: "80 × 30 cm · Dày 4mm",
+    widthCm: 80,
+    heightCm: 30,
+    dimensionsCm: "80 × 30 cm",
     aspectRatio: "80 / 30",
-    subtitle: "Trải trọn bàn phím cơ & chuột",
+    subtitle: "Deskmat trải bàn",
   },
   {
     code: "90x40",
-    label: "Gaming Pro XXL 90x40 cm",
+    label: "90×40 cm",
     category: "Pad Gaming Pro 90x40",
-    dimensionsCm: "90 × 40 cm · Dày 4.5mm",
+    widthCm: 90,
+    heightCm: 40,
+    dimensionsCm: "90 × 40 cm",
     aspectRatio: "90 / 40",
-    subtitle: "Full bàn cỡ đại chuẩn eSports",
+    subtitle: "Gaming Pro XXL",
   },
 ];
 
-export function getCustomPadSizeTemplate(
-  code: string,
-): CustomPadSizeTemplate | undefined {
-  return CUSTOM_PAD_SIZE_TEMPLATES.find(
-    (s) => s.code === (code as CustomPadSizeCode),
-  );
+export function parseSizeCodeDimensions(
+  sizeCode: string,
+): { widthCm: number; heightCm: number } | null {
+  const m = /^(\d{1,3})\s*[x×*]\s*(\d{1,3})$/i.exec(sizeCode.trim());
+  if (!m) return null;
+  const widthCm = Number(m[1]);
+  const heightCm = Number(m[2]);
+  if (!Number.isFinite(widthCm) || !Number.isFinite(heightCm)) return null;
+  return { widthCm, heightCm };
 }
 
-export function categoryToCustomSizeCode(
+export function categoryToDimensions(
   category: ProductCategory | string,
-): CustomPadSizeCode {
+): { code: string; widthCm: number; heightCm: number; label: string } {
   const matched = CUSTOM_PAD_SIZE_TEMPLATES.find((t) => t.category === category);
-  if (matched) return matched.code;
-  if (category.includes("26x21")) return "26x21";
-  if (category.includes("45x40")) return "45x40";
-  if (category.includes("90x40")) return "90x40";
-  return "80x30";
+  if (matched) {
+    return {
+      code: matched.code,
+      widthCm: matched.widthCm,
+      heightCm: matched.heightCm,
+      label: matched.label,
+    };
+  }
+  const parsed = parseSizeCodeDimensions(category);
+  if (parsed) {
+    return {
+      code: `${parsed.widthCm}x${parsed.heightCm}`,
+      widthCm: parsed.widthCm,
+      heightCm: parsed.heightCm,
+      label: `${parsed.widthCm}×${parsed.heightCm} cm`,
+    };
+  }
+  return { code: "80x30", widthCm: 80, heightCm: 30, label: "80×30 cm" };
 }
 
 export function buildSizeOptionsFromCategoryPrices(
@@ -76,9 +103,64 @@ export function buildSizeOptionsFromCategoryPrices(
     code: t.code,
     label: t.label,
     category: t.category,
+    widthCm: t.widthCm,
+    heightCm: t.heightCm,
     dimensionsCm: t.dimensionsCm,
     priceVnd: priceByCategory.get(t.category)!,
     aspectRatio: t.aspectRatio,
     subtitle: t.subtitle,
   }));
+}
+
+/**
+ * Computes custom pad price dynamically from real DB product category price anchors.
+ * Exact matches return the exact DB tier price; arbitrary custom dimensions interpolate by area (cm²).
+ */
+export function calculateCustomPadPriceFromTiers(
+  widthCm: number,
+  heightCm: number,
+  tiers: CustomPadSizeOption[],
+): number {
+  if (tiers.length === 0) return 0;
+
+  const exact = tiers.find(
+    (t) =>
+      (t.widthCm === widthCm && t.heightCm === heightCm) ||
+      (t.widthCm === heightCm && t.heightCm === widthCm),
+  );
+  if (exact) return exact.priceVnd;
+
+  const sorted = [...tiers]
+    .map((t) => ({ area: t.widthCm * t.heightCm, price: t.priceVnd }))
+    .sort((a, b) => a.area - b.area);
+
+  const area = Math.max(1, widthCm * heightCm);
+  const smallest = sorted[0]!;
+  const largest = sorted[sorted.length - 1]!;
+
+  if (area <= smallest.area) {
+    return smallest.price;
+  }
+
+  if (area >= largest.area) {
+    const prev = sorted[sorted.length - 2] ?? { area: 0, price: 0 };
+    const slope =
+      largest.area > prev.area
+        ? (largest.price - prev.price) / (largest.area - prev.area)
+        : largest.price / largest.area;
+    const raw = largest.price + (area - largest.area) * Math.max(0, slope);
+    return Math.round(raw / 1000) * 1000;
+  }
+
+  for (let i = 0; i < sorted.length - 1; i += 1) {
+    const lo = sorted[i]!;
+    const hi = sorted[i + 1]!;
+    if (area >= lo.area && area <= hi.area) {
+      const ratio = hi.area > lo.area ? (area - lo.area) / (hi.area - lo.area) : 0;
+      const raw = lo.price + ratio * (hi.price - lo.price);
+      return Math.max(smallest.price, Math.round(raw / 1000) * 1000);
+    }
+  }
+
+  return smallest.price;
 }

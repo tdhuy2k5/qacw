@@ -520,7 +520,23 @@ async function main() {
     });
     assert.equal(badImgRes.status, 400);
 
-    // Order 1: upload custom PNG image
+    // Reject out-of-range numeric dimensions
+    const badDimRes = await fetch(`${BASE}/api/custom-pads`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        widthCm: 5,
+        heightCm: 200,
+        imageData:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        customerName: "Test Dim",
+        customerPhone: "0912345678",
+        shippingAddress: "123 Lê Lợi, Hà Nội",
+      }),
+    });
+    assert.equal(badDimRes.status, 400);
+
+    // Order 1: upload custom PNG image with arbitrary numeric size 70x35 cm
     const tinyPngDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     const customOrder1Res = await fetch(`${BASE}/api/custom-pads`, {
@@ -530,7 +546,8 @@ async function main() {
         Cookie: customerCookie,
       },
       body: JSON.stringify({
-        sizeCode: "90x40",
+        widthCm: 70,
+        heightCm: 35,
         imageData: tinyPngDataUrl,
         customerName: "Nguyễn Thị Hoa",
         customerPhone: "0911222333",
@@ -540,7 +557,10 @@ async function main() {
     });
     assert.equal(customOrder1Res.status, 201);
     const customOrder1Json = await customOrder1Res.json();
-    assert.equal(customOrder1Json.data.order.totalVnd, price90x40);
+    assert.equal(customOrder1Json.data.customConfig.sizeCode, "70x35");
+    assert.equal(customOrder1Json.data.customConfig.widthCm, 70);
+    assert.equal(customOrder1Json.data.customConfig.heightCm, 35);
+    assert.ok(customOrder1Json.data.order.totalVnd >= 139000 && customOrder1Json.data.order.totalVnd <= 215000);
     const customOrderCode = customOrder1Json.data.order.orderCode;
     const createdCustomId = customOrder1Json.data.customConfig.id;
 
@@ -552,7 +572,8 @@ async function main() {
         Cookie: customerCookie,
       },
       body: JSON.stringify({
-        sizeCode: "90x40",
+        widthCm: 70,
+        heightCm: 35,
         imageData: tinyPngDataUrl,
         sourceConfigId: createdCustomId,
         customerName: "Trần Văn Bình",

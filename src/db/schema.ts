@@ -254,7 +254,7 @@ CREATE TABLE IF NOT EXISTS custom_pad_orders (
   order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
   order_code TEXT,
   buyer_name TEXT NOT NULL,
-  size_code TEXT NOT NULL CHECK (size_code IN ('26x21', '45x40', '80x30', '90x40')),
+  size_code TEXT NOT NULL,
   size_label TEXT NOT NULL,
   price_vnd INTEGER NOT NULL CHECK (price_vnd >= 0),
   quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
