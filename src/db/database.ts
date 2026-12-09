@@ -223,6 +223,7 @@ async function migrateExistingSchema(
     await db.exec("ALTER TABLE agent_orders ADD COLUMN voucher_code TEXT");
   }
   await db.exec("DROP TABLE IF EXISTS guest_addresses");
+  await db.run("DELETE FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%'");
 
   // Backfill first default address into user_addresses for existing users with shipping_address
   const usersToBackfill = await db.all<{
@@ -271,7 +272,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
       hasDiverseCatalog: number;
       staleDupCnt: number;
       hasCustomPadTable: number;
-      customPadCnt: number;
+      fakeCustomSeedCnt: number;
     }>(
       `SELECT
         (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email') AS hasUserEmail,
@@ -285,7 +286,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         (SELECT COUNT(*) FROM products WHERE id = 'prod-pad-kanagawa' AND is_active = 1) AS hasDiverseCatalog,
         (SELECT COUNT(*) FROM products WHERE id IN ('prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid') AND is_active = 1) AS staleDupCnt,
         (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders') AS hasCustomPadTable,
-        (SELECT COUNT(*) FROM custom_pad_orders) AS customPadCnt`,
+        (SELECT COUNT(*) FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%') AS fakeCustomSeedCnt`,
     );
     return Boolean(
       row &&
@@ -300,7 +301,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         Number(row.hasDiverseCatalog) >= 1 &&
         Number(row.staleDupCnt) === 0 &&
         Number(row.hasCustomPadTable) >= 1 &&
-        Number(row.customPadCnt) > 0,
+        Number(row.fakeCustomSeedCnt) === 0,
     );
   } catch {
     return false;

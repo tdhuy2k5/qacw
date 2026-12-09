@@ -471,6 +471,7 @@ export type CustomPadSizeCode = "26x21" | "45x40" | "80x30" | "90x40";
 export interface CustomPadSizeOption {
   code: CustomPadSizeCode;
   label: string;
+  category: ProductCategory;
   dimensionsCm: string;
   priceVnd: number;
   aspectRatio: string;
@@ -479,15 +480,20 @@ export interface CustomPadSizeOption {
 
 export interface CustomPadConfigItem {
   id: string;
+  sourceType: "custom" | "catalog_order";
   orderCode: string | null;
   buyerName: string;
+  productName: string;
   sizeCode: CustomPadSizeCode;
   sizeLabel: string;
   priceVnd: number;
   quantity: number;
   imageData: string;
+  channel: OrderChannel;
+  orderStatus: OrderStatus;
   sourceConfigId: string | null;
   copiesCount: number;
+  sameConfigCount: number;
   isPublic: boolean;
   createdAt: string;
 }

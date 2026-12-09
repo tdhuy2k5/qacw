@@ -25,12 +25,12 @@ import {
   saveGuestAddressIfNotExists,
   useSession,
 } from "@/hooks/useSession";
-import { CUSTOM_PAD_SIZES, getCustomPadSizeOption } from "@/lib/custom-pad-sizes";
 import { formatVnd } from "@/lib/format";
 import { buildZaloConsultationUrl } from "@/lib/zalo";
 import type {
   CustomPadConfigItem,
   CustomPadSizeCode,
+  CustomPadSizeOption,
   OrderSummary,
   PaymentMethod,
   VoucherPreviewResult,
@@ -70,7 +70,6 @@ async function compressImageToDataUrl(file: File): Promise<string> {
     }
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
-    // Try JPEG at 0.85 first, step down if still large
     let dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     if (dataUrl.length > 750_000) {
       dataUrl = canvas.toDataURL("image/jpeg", 0.7);
@@ -95,28 +94,41 @@ function formatShortDate(iso: string): string {
 }
 
 export function CustomPadStudioIsland({
+  sizeOptions,
   initialItems,
   initialTotalOrders,
+  initialTotalCustomOrders,
   initialTotalCopies,
 }: {
+  sizeOptions: CustomPadSizeOption[];
   initialItems: CustomPadConfigItem[];
   initialTotalOrders: number;
+  initialTotalCustomOrders: number;
   initialTotalCopies: number;
 }) {
   const { recordRecentOrder } = useCart();
   const { session } = useSession();
 
+  const defaultSizeCode: CustomPadSizeCode =
+    sizeOptions.find((s) => s.code === "80x30")?.code ??
+    sizeOptions[0]?.code ??
+    "80x30";
+
   // Strictly 2 customizer parameters: (1) sizeCode, (2) imageData
-  const [sizeCode, setSizeCode] = useState<CustomPadSizeCode>("80x30");
+  const [sizes, setSizes] = useState<CustomPadSizeOption[]>(sizeOptions);
+  const [sizeCode, setSizeCode] = useState<CustomPadSizeCode>(defaultSizeCode);
   const [imageData, setImageData] = useState<string>("");
   const [copiedFrom, setCopiedFrom] = useState<CustomPadConfigItem | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [processingImage, setProcessingImage] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
-  // Community list state
+  // Real placed orders list state
   const [communityItems, setCommunityItems] = useState<CustomPadConfigItem[]>(initialItems);
   const [totalOrdersCount, setTotalOrdersCount] = useState(initialTotalOrders);
+  const [totalCustomOrdersCount, setTotalCustomOrdersCount] = useState(
+    initialTotalCustomOrders,
+  );
   const [totalCopiesCount, setTotalCopiesCount] = useState(initialTotalCopies);
   const [filterSize, setFilterSize] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"recent" | "popular">("recent");
@@ -139,8 +151,18 @@ export function CustomPadStudioIsland({
   const studioRef = useRef<HTMLElement | null>(null);
 
   const selectedSize = useMemo(
-    () => getCustomPadSizeOption(sizeCode) ?? CUSTOM_PAD_SIZES[2]!,
-    [sizeCode],
+    () =>
+      sizes.find((s) => s.code === sizeCode) ??
+      sizes[0] ?? {
+        code: sizeCode,
+        label: sizeCode,
+        category: "Pad Deskmat 80x30" as const,
+        dimensionsCm: sizeCode,
+        priceVnd: 0,
+        aspectRatio: "80 / 30",
+        subtitle: "",
+      },
+    [sizes, sizeCode],
   );
 
   const refreshCommunityList = useCallback(
@@ -157,14 +179,20 @@ export function CustomPadStudioIsland({
         const json = (await res.json()) as {
           ok: boolean;
           data?: {
+            sizeOptions: CustomPadSizeOption[];
             items: CustomPadConfigItem[];
             totalOrdersCount: number;
+            totalCustomOrdersCount: number;
             totalCopiesCount: number;
           };
         };
         if (res.ok && json.ok && json.data) {
+          if (json.data.sizeOptions.length > 0) {
+            setSizes(json.data.sizeOptions);
+          }
           setCommunityItems(json.data.items);
           setTotalOrdersCount(json.data.totalOrdersCount);
+          setTotalCustomOrdersCount(json.data.totalCustomOrdersCount);
           setTotalCopiesCount(json.data.totalCopiesCount);
         }
       } finally {
@@ -206,7 +234,7 @@ export function CustomPadStudioIsland({
 
   function handleOpenCheckout() {
     if (!imageData) {
-      setUploadError("Vui lòng upload ảnh bạn muốn in hoặc chọn 1 mẫu bên dưới.");
+      setUploadError("Vui lòng upload ảnh bạn muốn in hoặc chọn 1 cấu hình bên dưới.");
       return;
     }
     setCreatedOrder(null);
@@ -234,12 +262,17 @@ export function CustomPadStudioIsland({
         body: JSON.stringify({
           sizeCode,
           imageData,
-          sourceConfigId: copiedFrom?.id ?? null,
+          sourceConfigId: copiedFrom?.sourceType === "custom" ? copiedFrom.id : null,
           customerName,
           customerPhone,
           shippingAddress,
           paymentMethod,
-          note,
+          note:
+            copiedFrom && copiedFrom.sourceType === "catalog_order" && copiedFrom.orderCode
+              ? [note.trim(), `Chọn giống đơn ${copiedFrom.orderCode}`]
+                  .filter(Boolean)
+                  .join(" · ")
+              : note,
           voucherCode: appliedVoucher?.voucher.code,
         }),
       });
@@ -277,7 +310,7 @@ export function CustomPadStudioIsland({
   const zaloHandoff = buildZaloConsultationUrl(
     [
       {
-        name: `Pad Chuột Custom (${selectedSize.label})${copiedFrom ? ` - theo mẫu ${copiedFrom.orderCode ?? copiedFrom.buyerName}` : ""}`,
+        name: `Pad Chuột Custom (${selectedSize.label})${copiedFrom ? ` - theo đơn ${copiedFrom.orderCode ?? copiedFrom.buyerName}` : ""}`,
         quantity: 1,
         priceVnd: selectedSize.priceVnd,
       },
@@ -287,30 +320,30 @@ export function CustomPadStudioIsland({
 
   return (
     <div className="space-y-16 pb-20">
-      {/* Hero + Social Proof Header */}
+      {/* Hero + Real Order Stats Header */}
       <section className="border-b border-outline-variant/30 bg-surface-container-low/50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-12 lg:py-16">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
             <div className="max-w-2xl space-y-4">
               <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-secondary font-semibold">
                 <Sparkles className="w-3.5 h-3.5" />
-                In Theo Yêu Cầu · Chỉ 2 Bước Đơn Giản
+                In Theo Yêu Cầu · Chỉ 2 Tham Số
               </span>
               <h1 className="font-headline-lg text-3xl sm:text-4xl lg:text-5xl text-primary font-normal leading-tight">
                 Đặt Pad Chuột{" "}
                 <span className="italic font-normal">Custom Ảnh Riêng</span>
               </h1>
               <p className="font-body-md text-sm sm:text-base text-on-surface-variant font-light leading-relaxed">
-                Chỉ cần chọn <strong>kích thước</strong> và <strong>tải lên hình ảnh bạn muốn</strong> (hoặc chọn nhanh đúng cấu hình mà người mua trước đã đặt bên dưới). In chuyển nhiệt sắc nét, bo viền chống bong, đế cao su chống trượt.
+                Chỉ cần chọn <strong>kích thước</strong> (áp dụng theo bảng giá sản phẩm thực tế tại cửa hàng) và <strong>tải lên hình ảnh bạn muốn</strong> — hoặc chọn nhanh đúng cấu hình từ các đơn hàng thực tế đã đặt bên dưới.
               </p>
             </div>
 
-            {/* Social proof stats bar */}
+            {/* Real stats from DB */}
             <div className="grid grid-cols-2 gap-3 sm:gap-4 shrink-0">
               <div className="bg-surface-container-lowest rounded-lg filigree-gold-border px-4 py-3.5 min-w-[165px]">
                 <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-outline font-medium">
                   <Users className="w-3.5 h-3.5 text-secondary" />
-                  Đã đặt custom
+                  Đơn hàng thực tế
                 </div>
                 <div className="font-headline-md text-2xl text-primary font-semibold mt-1">
                   {totalOrdersCount} đơn
@@ -319,10 +352,15 @@ export function CustomPadStudioIsland({
               <div className="bg-surface-container-lowest rounded-lg filigree-gold-border px-4 py-3.5 min-w-[165px]">
                 <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-outline font-medium">
                   <Flame className="w-3.5 h-3.5 text-secondary" />
-                  Lượt chọn giống mẫu
+                  Đơn Custom đã đặt
                 </div>
                 <div className="font-headline-md text-2xl text-primary font-semibold mt-1">
-                  {totalCopiesCount}+ lượt
+                  {totalCustomOrdersCount} đơn
+                  {totalCopiesCount > 0 ? (
+                    <span className="text-xs font-normal text-outline ml-1">
+                      ({totalCopiesCount} lượt chọn giống)
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -349,7 +387,6 @@ export function CustomPadStudioIsland({
                 </span>
               </div>
 
-              {/* Dynamic aspect-ratio mousepad frame */}
               <div className="flex items-center justify-center min-h-[260px] sm:min-h-[340px] py-2">
                 <div
                   style={{ aspectRatio: selectedSize.aspectRatio }}
@@ -379,7 +416,7 @@ export function CustomPadStudioIsland({
                           Chưa có hình ảnh trên pad
                         </p>
                         <p className="text-xs text-surface/65">
-                          Tải ảnh của bạn lên hoặc chọn 1 cấu hình bên dưới để xem trước
+                          Tải ảnh của bạn lên hoặc chọn 1 đơn đã đặt bên dưới để xem trước
                         </p>
                       </div>
                     </button>
@@ -392,11 +429,11 @@ export function CustomPadStudioIsland({
                   <span className="inline-flex items-center gap-2">
                     <Copy className="w-3.5 h-3.5 text-secondary-fixed shrink-0" />
                     <span>
-                      Đang dùng cấu hình giống{" "}
+                      Đang chọn cấu hình từ đơn{" "}
                       <strong className="text-secondary-fixed">
-                        {copiedFrom.buyerName}
+                        {copiedFrom.orderCode ?? copiedFrom.buyerName}
                       </strong>{" "}
-                      ({copiedFrom.sizeLabel})
+                      ({copiedFrom.buyerName} · {copiedFrom.sizeLabel})
                     </span>
                   </span>
                   <button
@@ -404,7 +441,7 @@ export function CustomPadStudioIsland({
                     onClick={() => setCopiedFrom(null)}
                     className="text-[11px] underline text-surface/80 hover:text-white cursor-pointer"
                   >
-                    Tự tùy chỉnh
+                    Bỏ gắn mẫu
                   </button>
                 </div>
               ) : null}
@@ -413,7 +450,7 @@ export function CustomPadStudioIsland({
 
           {/* Right: Strictly 2 Input Parameters + Order CTA */}
           <div className="lg:col-span-5 bg-surface-container-lowest rounded-xl filigree-gold-border p-6 sm:p-7 space-y-6 shadow-sm">
-            {/* Parameter 1: Size Selection */}
+            {/* Parameter 1: Size Selection (prices loaded from DB products table) */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-xs uppercase tracking-wider font-semibold text-primary">
@@ -425,7 +462,7 @@ export function CustomPadStudioIsland({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {CUSTOM_PAD_SIZES.map((opt) => {
+                {sizes.map((opt) => {
                   const active = opt.code === sizeCode;
                   return (
                     <button
@@ -447,7 +484,7 @@ export function CustomPadStudioIsland({
                           active ? "text-secondary-fixed" : "text-secondary"
                         }`}
                       >
-                        {formatVnd(opt.priceVnd)}
+                        Từ {formatVnd(opt.priceVnd)}
                       </div>
                       <p
                         className={`text-[11px] mt-1 leading-snug ${
@@ -538,7 +575,7 @@ export function CustomPadStudioIsland({
                         : "Nhấn chọn ảnh hoặc kéo thả vào đây"}
                     </p>
                     <p className="text-[11px] text-outline">
-                      Hỗ trợ PNG, JPG, WEBP · Tự động căn vừa khung {selectedSize.code} cm
+                      Hỗ trợ PNG, JPG, WEBP · Căn vừa khung {selectedSize.code} cm
                     </p>
                   </div>
                 )}
@@ -555,7 +592,7 @@ export function CustomPadStudioIsland({
             <div className="pt-3 border-t border-outline-variant/30 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-on-surface-variant">
-                  Giá in hoàn thiện ({selectedSize.label})
+                  Đơn giá theo kích cỡ ({selectedSize.label})
                 </span>
                 <span className="font-headline-md text-2xl text-primary font-semibold">
                   {formatVnd(selectedSize.priceVnd)}
@@ -583,7 +620,7 @@ export function CustomPadStudioIsland({
         </div>
       </section>
 
-      {/* Community Gallery: People Who Ordered & Their Configurations */}
+      {/* Real Placed Orders Gallery */}
       <section
         id="cong-dong-custom"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 pt-12 border-t border-outline-variant/30 space-y-8"
@@ -591,17 +628,17 @@ export function CustomPadStudioIsland({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <span className="text-xs uppercase tracking-widest text-secondary font-semibold">
-              Gợi Ý Từ Cộng Đồng Người Mua
+              Dữ Liệu Đơn Hàng Thực Tế Từ Cửa Hàng
             </span>
             <h2 className="font-headline-lg text-2xl sm:text-3xl text-primary font-normal">
               Những Người Đã Đặt &amp; Cấu Hình Của Họ
             </h2>
             <p className="text-sm text-on-surface-variant font-light">
-              Chưa có sẵn ảnh hoặc muốn tham khảo gu setup của người khác? Bấm{" "}
+              Toàn bộ các đơn pad chuột thực tế đã đặt tại NULLH2O Gear (gồm cả đơn đặt mẫu sẵn &amp; đơn custom). Bấm{" "}
               <strong className="text-primary font-medium">
                 &ldquo;Chọn mua giống mẫu này&rdquo;
               </strong>{" "}
-              để áp dụng ngay kích thước và hình ảnh đó vào khung đặt hàng.
+              để áp dụng ngay kích thước và hình ảnh từ đơn đó.
             </p>
           </div>
 
@@ -609,7 +646,7 @@ export function CustomPadStudioIsland({
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {[
                 { label: "Tất cả", value: "all" },
-                ...CUSTOM_PAD_SIZES.map((s) => ({
+                ...sizes.map((s) => ({
                   label: s.code,
                   value: s.code,
                 })),
@@ -666,10 +703,10 @@ export function CustomPadStudioIsland({
         ) : communityItems.length === 0 ? (
           <div className="py-14 text-center rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-2">
             <p className="font-headline-sm text-lg text-primary">
-              Chưa có cấu hình nào cho kích thước này
+              Chưa có đơn hàng nào ở kích thước {filterSize} cm
             </p>
             <p className="text-xs text-on-surface-variant">
-              Hãy là người đầu tiên đặt in mẫu pad kích thước {filterSize} cm!
+              Hãy upload ảnh của bạn ở phía trên để trở thành người đặt đầu tiên cho kích thước này!
             </p>
           </div>
         ) : (
@@ -689,7 +726,7 @@ export function CustomPadStudioIsland({
                     <div className="relative aspect-[16/10] bg-[#18201b] overflow-hidden">
                       <img
                         src={item.imageData}
-                        alt={`Pad custom ${item.sizeLabel} của ${item.buyerName}`}
+                        alt={`${item.productName} - ${item.buyerName}`}
                         className="w-full h-full object-cover"
                       />
                       <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded bg-primary/90 text-surface-bright text-[11px] font-mono font-medium backdrop-blur-sm">
@@ -706,8 +743,11 @@ export function CustomPadStudioIsland({
                           <h3 className="text-sm font-semibold text-primary truncate">
                             {item.buyerName}
                           </h3>
-                          <p className="text-[11px] text-outline">
-                            {item.sizeLabel} · {formatShortDate(item.createdAt)}
+                          <p className="text-[11px] text-primary/80 font-medium line-clamp-1 mt-0.5">
+                            {item.productName}
+                          </p>
+                          <p className="text-[11px] text-outline mt-0.5">
+                            {item.sizeLabel} · {formatShortDate(item.createdAt)} · Kênh {item.channel}
                           </p>
                         </div>
                         {item.orderCode && (
@@ -717,17 +757,27 @@ export function CustomPadStudioIsland({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-xs">
-                        {item.copiesCount > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                            item.sourceType === "custom"
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              : "bg-surface-container-low text-on-surface-variant"
+                          }`}
+                        >
+                          {item.sourceType === "custom" ? "Đặt Custom" : "Mẫu Cửa Hàng"}
+                        </span>
+
+                        {item.sourceType === "custom" && item.copiesCount > 0 ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-fixed/60 text-on-secondary-fixed text-[11px] font-medium">
                             <Flame className="w-3 h-3 text-secondary" />
-                            {item.copiesCount} người đã chọn giống
+                            {item.copiesCount} người chọn giống
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-low text-on-surface-variant text-[11px]">
-                            Vừa đặt cấu hình mới
+                        ) : item.sameConfigCount > 1 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-fixed/50 text-on-secondary-fixed text-[11px] font-medium">
+                            {item.sameConfigCount} lượt đã đặt
                           </span>
-                        )}
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -787,7 +837,7 @@ export function CustomPadStudioIsland({
                     {createdOrder.orderCode}
                   </p>
                   <p className="text-xs text-on-surface-variant">
-                    Cấu hình của bạn đã được lưu và hiển thị trong danh sách cộng đồng.
+                    Đơn hàng của bạn đã được lưu vào hệ thống và hiển thị trong danh sách người đã đặt.
                     <br />
                     Tổng thanh toán: <strong>{formatVnd(createdOrder.totalVnd)}</strong>
                     {createdOrder.voucherCode &&
@@ -817,7 +867,6 @@ export function CustomPadStudioIsland({
                 </div>
               ) : (
                 <form onSubmit={handleCheckoutSubmit} className="space-y-3">
-                  {/* Compact summary of the 2 selected parameters */}
                   <div className="flex items-center gap-3 p-2.5 rounded-lg bg-surface-container-low border border-outline-variant/40">
                     <img
                       src={imageData}
@@ -830,7 +879,7 @@ export function CustomPadStudioIsland({
                       </div>
                       <div className="text-on-surface-variant">
                         {copiedFrom
-                          ? `Theo mẫu của ${copiedFrom.buyerName}`
+                          ? `Theo đơn ${copiedFrom.orderCode ?? copiedFrom.buyerName}`
                           : "Ảnh tải lên riêng"}
                       </div>
                     </div>

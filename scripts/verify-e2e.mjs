@@ -489,7 +489,7 @@ async function main() {
     assert.equal(afterNewPhoneAddrs.data.items.length, 4);
     assert.ok(afterNewPhoneAddrs.data.items.some((a) => a.phone === "0988777666"));
 
-    // 11. Custom Pad Feature (2-param configurator, community gallery & copy-config flow)
+    // 11. Custom Pad Feature (2-param configurator, real orders gallery & copy-config flow)
     const customPageRes = await fetch(`${BASE}/pad-custom`);
     assert.equal(customPageRes.status, 200);
     const customPageHtml = await customPageRes.text();
@@ -499,10 +499,12 @@ async function main() {
     const listCustomRes = await fetch(`${BASE}/api/custom-pads`);
     assert.equal(listCustomRes.status, 200);
     const listCustomJson = await listCustomRes.json();
-    assert.ok(listCustomJson.data.items.length >= 8);
-    const targetSeed = listCustomJson.data.items.find((i) => i.id === "cpo-seed-1");
-    assert.ok(targetSeed, "Expected seeded cpo-seed-1 config");
-    const prevCopies = targetSeed.copiesCount;
+    // Must show real placed orders from DB (seeded + created during E2E) and NO fake cpo-seed rows
+    assert.ok(listCustomJson.data.items.length >= 5);
+    assert.ok(!listCustomJson.data.items.some((i) => i.id.startsWith("cpo-seed-")));
+    assert.equal(listCustomJson.data.sizeOptions.length, 4);
+    const price90x40 = listCustomJson.data.sizeOptions.find((s) => s.code === "90x40").priceVnd;
+    assert.equal(price90x40, 215000); // derived from products table MIN(price_vnd)
 
     // Reject invalid image format
     const badImgRes = await fetch(`${BASE}/api/custom-pads`, {
@@ -518,9 +520,31 @@ async function main() {
     });
     assert.equal(badImgRes.status, 400);
 
-    // Order copying existing community config
+    // Order 1: upload custom PNG image
     const tinyPngDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const customOrder1Res = await fetch(`${BASE}/api/custom-pads`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: customerCookie,
+      },
+      body: JSON.stringify({
+        sizeCode: "90x40",
+        imageData: tinyPngDataUrl,
+        customerName: "Nguyễn Thị Hoa",
+        customerPhone: "0911222333",
+        shippingAddress: "Số 55 Đường Giải Phóng, Hà Nội",
+        paymentMethod: "COD",
+      }),
+    });
+    assert.equal(customOrder1Res.status, 201);
+    const customOrder1Json = await customOrder1Res.json();
+    assert.equal(customOrder1Json.data.order.totalVnd, price90x40);
+    const customOrderCode = customOrder1Json.data.order.orderCode;
+    const createdCustomId = customOrder1Json.data.customConfig.id;
+
+    // Order 2: copy existing custom pad config from Order 1
     const copyOrderRes = await fetch(`${BASE}/api/custom-pads`, {
       method: "POST",
       headers: {
@@ -530,18 +554,14 @@ async function main() {
       body: JSON.stringify({
         sizeCode: "90x40",
         imageData: tinyPngDataUrl,
-        sourceConfigId: "cpo-seed-1",
-        customerName: "Nguyễn Thị Hoa",
-        customerPhone: "0911222333",
-        shippingAddress: "Số 55 Đường Giải Phóng, Hà Nội",
+        sourceConfigId: createdCustomId,
+        customerName: "Trần Văn Bình",
+        customerPhone: "0911222444",
+        shippingAddress: "12 Phố Huế, Hà Nội",
         paymentMethod: "COD",
       }),
     });
     assert.equal(copyOrderRes.status, 201);
-    const copyOrderJson = await copyOrderRes.json();
-    assert.equal(copyOrderJson.data.order.totalVnd, 229000);
-    const customOrderCode = copyOrderJson.data.order.orderCode;
-    const createdCustomId = copyOrderJson.data.customConfig.id;
 
     // Verify lookup works for custom pad order
     const customLookupRes = await fetch(
@@ -552,13 +572,12 @@ async function main() {
     assert.equal(customLookupJson.data.items.length, 1);
     assert.ok(customLookupJson.data.items[0].productName.includes("Pad Custom"));
 
-    // Verify source config copiesCount incremented and new config appears in gallery
+    // Verify copiesCount incremented on the real custom order and both appear in gallery
     const afterCustomListJson = await (
       await fetch(`${BASE}/api/custom-pads`)
     ).json();
-    const updatedSeed = afterCustomListJson.data.items.find((i) => i.id === "cpo-seed-1");
-    assert.equal(updatedSeed.copiesCount, prevCopies + 1);
-    assert.ok(afterCustomListJson.data.items.some((i) => i.id === createdCustomId));
+    const updatedCustom1 = afterCustomListJson.data.items.find((i) => i.id === createdCustomId);
+    assert.equal(updatedCustom1.copiesCount, 1);
 
     // Verify admin visibility moderation & RBAC
     const unauthCustomPatch = await fetch(`${BASE}/api/admin/custom-pads`, {
