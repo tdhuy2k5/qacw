@@ -1,13 +1,6 @@
 import crypto from "node:crypto";
 import { getDb, withTransaction } from "@/db/database";
-import {
-  COMMON_PAD_SIZES,
-  MAX_PAD_HEIGHT_CM,
-  MAX_PAD_WIDTH_CM,
-  MIN_PAD_HEIGHT_CM,
-  MIN_PAD_WIDTH_CM,
-  parseSizeCodeDimensions,
-} from "@/lib/custom-pad-sizes";
+import { getAllowedCustomPadSize } from "@/lib/custom-pad-sizes";
 import { ServiceError } from "@/lib/errors";
 import { isValidVnPhone, normalizePhone } from "@/lib/format";
 import { saveAddressIfNotExistsInTx, verifyAdminSession } from "@/services/AuthService";
@@ -90,37 +83,25 @@ function resolveDimensionsInput(input: CreateCustomPadOrderInput): {
   sizeCode: string;
   sizeLabel: string;
 } {
-  let w = input.widthCm != null ? Math.round(Number(input.widthCm)) : NaN;
-  let h = input.heightCm != null ? Math.round(Number(input.heightCm)) : NaN;
+  const matched = getAllowedCustomPadSize({
+    sizeCode: input.sizeCode,
+    widthCm: input.widthCm,
+    heightCm: input.heightCm,
+  });
 
-  if ((!Number.isFinite(w) || !Number.isFinite(h)) && input.sizeCode) {
-    const parsed = parseSizeCodeDimensions(input.sizeCode);
-    if (parsed) {
-      w = Math.round(parsed.widthCm);
-      h = Math.round(parsed.heightCm);
-    }
-  }
-
-  if (
-    !Number.isFinite(w) ||
-    !Number.isFinite(h) ||
-    w < MIN_PAD_WIDTH_CM ||
-    w > MAX_PAD_WIDTH_CM ||
-    h < MIN_PAD_HEIGHT_CM ||
-    h > MAX_PAD_HEIGHT_CM
-  ) {
+  if (!matched) {
     throw new ServiceError(
       "VALIDATION_ERROR",
-      `Kích thước pad phải là số nguyên từ ${MIN_PAD_WIDTH_CM}–${MAX_PAD_WIDTH_CM} cm (ngang) và ${MIN_PAD_HEIGHT_CM}–${MAX_PAD_HEIGHT_CM} cm (dọc).`,
+      "Kích thước pad custom chỉ hỗ trợ chọn 20×20 cm hoặc 24×20 cm.",
       400,
     );
   }
 
   return {
-    widthCm: w,
-    heightCm: h,
-    sizeCode: `${w}x${h}`,
-    sizeLabel: `${w}×${h} cm`,
+    widthCm: matched.widthCm,
+    heightCm: matched.heightCm,
+    sizeCode: matched.code,
+    sizeLabel: matched.label,
   };
 }
 
@@ -200,12 +181,7 @@ export async function listPublicCustomPads(params?: {
 
   const filterSize = params?.sizeCode?.trim();
   if (filterSize && filterSize !== "all") {
-    if (filterSize === "custom_other") {
-      const stdCodes = new Set(COMMON_PAD_SIZES.map((s) => s.code));
-      items = items.filter((item) => !stdCodes.has(item.sizeCode));
-    } else {
-      items = items.filter((item) => item.sizeCode === filterSize);
-    }
+    items = items.filter((item) => item.sizeCode === filterSize);
   }
 
   if (params?.sort === "popular") {

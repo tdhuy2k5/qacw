@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   Copy,
@@ -21,11 +22,8 @@ import {
   useSession,
 } from "@/hooks/useSession";
 import {
-  COMMON_PAD_SIZES,
-  MAX_PAD_HEIGHT_CM,
-  MAX_PAD_WIDTH_CM,
-  MIN_PAD_HEIGHT_CM,
-  MIN_PAD_WIDTH_CM,
+  ALLOWED_CUSTOM_PAD_SIZES,
+  getAllowedCustomPadSize,
 } from "@/lib/custom-pad-sizes";
 import { formatVnd } from "@/lib/format";
 import type { CustomPadConfigItem } from "@/types/domain";
@@ -110,9 +108,8 @@ export function CustomPadStudioIsland({
 }) {
   const { session } = useSession();
 
-  // Strictly 2 customizer parameters: (1) widthCm x heightCm numeric dimensions, (2) imageData
-  const [widthInput, setWidthInput] = useState<string>("80");
-  const [heightInput, setHeightInput] = useState<string>("30");
+  // Strictly 2 customizer parameters: (1) sizeCode ('20x20' | '24x20'), (2) imageData
+  const [sizeCode, setSizeCode] = useState<string>("24x20");
   const [imageData, setImageData] = useState<string>("");
   const [copiedFrom, setCopiedFrom] = useState<CustomPadConfigItem | null>(null);
   const [paramError, setParamError] = useState<string | null>(null);
@@ -145,37 +142,11 @@ export function CustomPadStudioIsland({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
 
-  const parsedDimensions = useMemo(() => {
-    const rawW = Number(widthInput);
-    const rawH = Number(heightInput);
-    const wInt = Math.round(rawW);
-    const hInt = Math.round(rawH);
-    const isValid =
-      widthInput.trim() !== "" &&
-      heightInput.trim() !== "" &&
-      Number.isFinite(rawW) &&
-      Number.isFinite(rawH) &&
-      wInt >= MIN_PAD_WIDTH_CM &&
-      wInt <= MAX_PAD_WIDTH_CM &&
-      hInt >= MIN_PAD_HEIGHT_CM &&
-      hInt <= MAX_PAD_HEIGHT_CM;
-
-    const safeW = Number.isFinite(wInt)
-      ? Math.min(Math.max(wInt, MIN_PAD_WIDTH_CM), MAX_PAD_WIDTH_CM)
-      : 80;
-    const safeH = Number.isFinite(hInt)
-      ? Math.min(Math.max(hInt, MIN_PAD_HEIGHT_CM), MAX_PAD_HEIGHT_CM)
-      : 30;
-
-    return {
-      isValid,
-      widthCm: isValid ? wInt : safeW,
-      heightCm: isValid ? hInt : safeH,
-      code: `${isValid ? wInt : safeW}x${isValid ? hInt : safeH}`,
-      label: `${isValid ? wInt : safeW}×${isValid ? hInt : safeH} cm`,
-      aspectRatio: `${isValid ? wInt : safeW} / ${isValid ? hInt : safeH}`,
-    };
-  }, [widthInput, heightInput]);
+  const selectedSize = useMemo(
+    () =>
+      getAllowedCustomPadSize({ sizeCode }) ?? ALLOWED_CUSTOM_PAD_SIZES[1]!,
+    [sizeCode],
+  );
 
   const visibleOrders = useMemo(
     () =>
@@ -239,8 +210,10 @@ export function CustomPadStudioIsland({
   }
 
   function handleSelectCommunityConfig(item: CustomPadConfigItem) {
-    setWidthInput(String(item.widthCm));
-    setHeightInput(String(item.heightCm));
+    const allowed = getAllowedCustomPadSize({ sizeCode: item.sizeCode });
+    if (allowed) {
+      setSizeCode(allowed.code);
+    }
     setImageData(item.imageData);
     setCopiedFrom(item);
     setParamError(null);
@@ -250,12 +223,6 @@ export function CustomPadStudioIsland({
   }
 
   function handleOpenCheckout() {
-    if (!parsedDimensions.isValid) {
-      setParamError(
-        `Vui lòng nhập kích thước hợp lệ (${MIN_PAD_WIDTH_CM}–${MAX_PAD_WIDTH_CM} cm chiều ngang, ${MIN_PAD_HEIGHT_CM}–${MAX_PAD_HEIGHT_CM} cm chiều dọc).`,
-      );
-      return;
-    }
     if (!imageData) {
       setParamError("Vui lòng upload ảnh bạn muốn in hoặc chọn 1 mẫu bên phải.");
       return;
@@ -274,7 +241,7 @@ export function CustomPadStudioIsland({
 
   async function handleCheckoutSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!imageData || !parsedDimensions.isValid) return;
+    if (!imageData) return;
 
     setSubmitting(true);
     setSubmitError(null);
@@ -283,9 +250,9 @@ export function CustomPadStudioIsland({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          widthCm: parsedDimensions.widthCm,
-          heightCm: parsedDimensions.heightCm,
-          sizeCode: parsedDimensions.code,
+          sizeCode: selectedSize.code,
+          widthCm: selectedSize.widthCm,
+          heightCm: selectedSize.heightCm,
           imageData,
           sourceConfigId: copiedFrom?.id ?? null,
           customerName,
@@ -339,7 +306,7 @@ export function CustomPadStudioIsland({
                 <span className="italic font-normal">Custom Ảnh Riêng</span>
               </h1>
               <p className="font-body-md text-sm text-on-surface-variant font-light leading-relaxed">
-                Chỉ cần nhập <strong>kích thước (cm)</strong> và <strong>upload ảnh bạn muốn</strong> ở bên trái, hoặc chọn nhanh cấu hình của những người đã đặt ở bên phải. Shop sẽ kiểm tra file in và báo giá chi tiết theo đúng kích thước bạn yêu cầu.
+                Chỉ cần chọn kích thước <strong>20×20 cm</strong> hoặc <strong>24×20 cm</strong> và <strong>upload ảnh bạn muốn</strong> ở bên trái, hoặc chọn nhanh cấu hình của những người đã đặt ở bên phải.
               </p>
             </div>
 
@@ -370,102 +337,58 @@ export function CustomPadStudioIsland({
       {/* Main Split: Left 2-Param Form (5 cols) + Right Custom Order History (7 cols) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT: 2-Parameter Custom Pad Form (no preset pricing) */}
+          {/* LEFT: 2-Parameter Custom Pad Form (Strictly 20x20 or 24x20) */}
           <div
             ref={formRef}
             className="lg:col-span-5 lg:sticky lg:top-24 bg-surface-container-lowest rounded-xl filigree-gold-border p-5 sm:p-6 space-y-5 shadow-sm scroll-mt-24"
           >
-            {/* Parameter 1: Numeric Size Inputs */}
+            {/* Parameter 1: Fixed Size Selection (20x20 or 24x20 ONLY) */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-xs uppercase tracking-wider font-semibold text-primary">
-                  1. Nhập kích thước pad (cm) *
+                  1. Chọn kích thước pad (cm) *
                 </label>
                 <span className="text-xs font-mono text-secondary font-medium">
-                  {parsedDimensions.label}
+                  {selectedSize.label}
                 </span>
               </div>
 
-              <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2.5">
-                <div>
-                  <label
-                    htmlFor="pad-width-cm"
-                    className="block text-[11px] text-on-surface-variant mb-1"
-                  >
-                    Chiều ngang (cm)
-                  </label>
-                  <input
-                    id="pad-width-cm"
-                    type="number"
-                    min={MIN_PAD_WIDTH_CM}
-                    max={MAX_PAD_WIDTH_CM}
-                    step={1}
-                    value={widthInput}
-                    onChange={(e) => {
-                      setWidthInput(e.target.value);
-                      setParamError(null);
-                    }}
-                    placeholder="VD: 80"
-                    className="w-full px-3.5 py-2.5 text-base font-mono font-semibold text-primary rounded-lg border border-outline-variant/70 bg-surface-container-lowest focus:border-primary outline-none"
-                  />
-                </div>
-
-                <span className="pb-2.5 text-base font-semibold text-outline select-none">
-                  ×
-                </span>
-
-                <div>
-                  <label
-                    htmlFor="pad-height-cm"
-                    className="block text-[11px] text-on-surface-variant mb-1"
-                  >
-                    Chiều dọc (cm)
-                  </label>
-                  <input
-                    id="pad-height-cm"
-                    type="number"
-                    min={MIN_PAD_HEIGHT_CM}
-                    max={MAX_PAD_HEIGHT_CM}
-                    step={1}
-                    value={heightInput}
-                    onChange={(e) => {
-                      setHeightInput(e.target.value);
-                      setParamError(null);
-                    }}
-                    placeholder="VD: 30"
-                    className="w-full px-3.5 py-2.5 text-base font-mono font-semibold text-primary rounded-lg border border-outline-variant/70 bg-surface-container-lowest focus:border-primary outline-none"
-                  />
-                </div>
-              </div>
-
-              {!parsedDimensions.isValid ? (
-                <p className="text-[11px] text-error">
-                  Nhập số từ {MIN_PAD_WIDTH_CM}–{MAX_PAD_WIDTH_CM} cm (ngang) và{" "}
-                  {MIN_PAD_HEIGHT_CM}–{MAX_PAD_HEIGHT_CM} cm (dọc).
-                </p>
-              ) : (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-outline pt-0.5">
-                  <span>Điền nhanh:</span>
-                  {COMMON_PAD_SIZES.map((s) => (
+              <div className="grid grid-cols-2 gap-3">
+                {ALLOWED_CUSTOM_PAD_SIZES.map((opt) => {
+                  const active = opt.code === selectedSize.code;
+                  return (
                     <button
-                      key={s.code}
+                      key={opt.code}
                       type="button"
                       onClick={() => {
-                        setWidthInput(String(s.widthCm));
-                        setHeightInput(String(s.heightCm));
+                        setSizeCode(opt.code);
                         setParamError(null);
                       }}
-                      className={`px-2 py-0.5 rounded border text-[11px] font-mono cursor-pointer transition-colors ${
-                        parsedDimensions.code === s.code
-                          ? "border-primary bg-primary text-surface-bright"
-                          : "border-outline-variant/60 hover:border-primary text-primary bg-surface-container-low/60"
+                      className={`p-3.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        active
+                          ? "border-primary bg-primary text-surface-bright shadow-sm"
+                          : "border-outline-variant/60 bg-surface-container-low/60 hover:border-primary text-primary"
                       }`}
                     >
-                      {s.widthCm}×{s.heightCm}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-base font-mono font-semibold">
+                          {opt.label}
+                        </span>
+                        {active && (
+                          <Check className="w-4 h-4 text-secondary-fixed shrink-0" />
+                        )}
+                      </div>
+                      <p
+                        className={`text-[11px] mt-1 ${
+                          active ? "text-surface/80" : "text-on-surface-variant"
+                        }`}
+                      >
+                        {opt.code === "20x20" ? "Vuông nhỏ gọn" : "Chữ nhật tiêu chuẩn"}
+                      </p>
                     </button>
-                  ))}
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
 
             {/* Parameter 2: Image Upload */}
@@ -508,20 +431,22 @@ export function CustomPadStudioIsland({
                     <span className="inline-flex items-center gap-1.5">
                       <Ruler className="w-3.5 h-3.5 text-secondary-fixed" />
                       Xem trước tỉ lệ{" "}
-                      <strong className="text-white">{parsedDimensions.label}</strong>
+                      <strong className="text-white">{selectedSize.label}</strong>
                     </span>
                     <span className="font-mono px-2 py-0.5 rounded bg-white/10 text-secondary-fixed">
-                      {parsedDimensions.code} cm
+                      {selectedSize.code} cm
                     </span>
                   </div>
                   <div className="flex items-center justify-center py-1">
                     <div
-                      style={{ aspectRatio: parsedDimensions.aspectRatio }}
-                      className="relative w-full max-h-[210px] rounded-lg overflow-hidden border-2 border-dashed border-white/30 bg-[#222c26] transition-all duration-300"
+                      style={{
+                        aspectRatio: `${selectedSize.widthCm} / ${selectedSize.heightCm}`,
+                      }}
+                      className="relative w-full max-w-[260px] max-h-[220px] rounded-lg overflow-hidden border-2 border-dashed border-white/30 bg-[#222c26] transition-all duration-300"
                     >
                       <img
                         src={imageData}
-                        alt={`Xem trước pad custom ${parsedDimensions.label}`}
+                        alt={`Xem trước pad custom ${selectedSize.label}`}
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -605,14 +530,12 @@ export function CustomPadStudioIsland({
               )}
             </div>
 
-            {/* Order Action (no upfront guessed price) */}
+            {/* Order Action */}
             <div className="pt-3 border-t border-outline-variant/30 space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-on-surface-variant">
-                  Kích thước đã chọn
-                </span>
+                <span className="text-on-surface-variant">Kích thước đã chọn</span>
                 <span className="font-semibold text-primary">
-                  {parsedDimensions.label} · Báo giá sau khi duyệt file
+                  {selectedSize.label} · Báo giá sau khi duyệt file
                 </span>
               </div>
 
@@ -626,7 +549,7 @@ export function CustomPadStudioIsland({
 
               <a
                 href={buildCustomZaloUrl(
-                  parsedDimensions.label,
+                  selectedSize.label,
                   copiedFrom?.requestCode,
                   note,
                 )}
@@ -660,11 +583,10 @@ export function CustomPadStudioIsland({
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                   {[
                     { label: "Tất cả", value: "all" },
-                    ...COMMON_PAD_SIZES.map((s) => ({
-                      label: s.code,
+                    ...ALLOWED_CUSTOM_PAD_SIZES.map((s) => ({
+                      label: s.label,
                       value: s.code,
                     })),
-                    { label: "Cỡ tự nhập", value: "custom_other" },
                   ].map((chip) => {
                     const active = filterSize === chip.value;
                     return (
@@ -722,7 +644,7 @@ export function CustomPadStudioIsland({
                   Chưa có đơn custom nào khớp bộ lọc kích thước này
                 </p>
                 <p className="text-xs text-on-surface-variant">
-                  Hãy nhập kích thước và upload ảnh ở bên trái để đặt đơn đầu tiên!
+                  Hãy chọn kích thước và upload ảnh ở bên trái để đặt đơn đầu tiên!
                 </p>
               </div>
             ) : (
@@ -831,7 +753,7 @@ export function CustomPadStudioIsland({
         </div>
       </section>
 
-      {/* Contact & Submit Modal (isolated from catalog checkout/payment/voucher) */}
+      {/* Contact & Submit Modal */}
       {checkoutOpen && (
         <div className="fixed inset-0 z-50 bg-tertiary/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div className="bg-surface-container-lowest max-w-md w-full max-h-[90dvh] flex flex-col rounded-lg filigree-gold-border shadow-2xl overflow-hidden">
@@ -841,7 +763,7 @@ export function CustomPadStudioIsland({
                   Gửi Yêu Cầu Đặt Pad Custom
                 </h2>
                 <p className="text-xs text-on-surface-variant">
-                  Kích thước {parsedDimensions.label} · Shop báo giá &amp; xác nhận qua SĐT/Zalo
+                  Kích thước {selectedSize.label} · Shop báo giá &amp; xác nhận qua SĐT/Zalo
                 </p>
               </div>
               <button
@@ -898,7 +820,7 @@ export function CustomPadStudioIsland({
                     />
                     <div className="min-w-0 text-xs">
                       <div className="font-semibold text-primary truncate">
-                        Pad Custom {parsedDimensions.label}
+                        Pad Custom {selectedSize.label}
                       </div>
                       <div className="text-on-surface-variant">
                         {copiedFrom

@@ -521,13 +521,13 @@ async function main() {
     });
     assert.equal(badImgRes.status, 400);
 
-    // Reject out-of-range numeric dimensions
+    // Reject disallowed custom dimensions (only 20x20 and 24x20 allowed)
     const badDimRes = await fetch(`${BASE}/api/custom-pads`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        widthCm: 5,
-        heightCm: 200,
+        widthCm: 80,
+        heightCm: 30,
         imageData:
           "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
         customerName: "Test Dim",
@@ -537,7 +537,7 @@ async function main() {
     });
     assert.equal(badDimRes.status, 400);
 
-    // Order 1: upload custom PNG image with arbitrary numeric size 70x35 cm (no preset price)
+    // Order 1: upload custom PNG image with 20x20 cm
     const tinyPngDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     const customOrder1Res = await fetch(`${BASE}/api/custom-pads`, {
@@ -547,8 +547,7 @@ async function main() {
         Cookie: customerCookie,
       },
       body: JSON.stringify({
-        widthCm: 70,
-        heightCm: 35,
+        sizeCode: "20x20",
         imageData: tinyPngDataUrl,
         customerName: "Nguyễn Thị Hoa",
         customerPhone: "0911222333",
@@ -559,13 +558,13 @@ async function main() {
     const customOrder1Json = await customOrder1Res.json();
     const createdCustom = customOrder1Json.data.customOrder;
     assert.ok(createdCustom.requestCode.startsWith("CPAD-"));
-    assert.equal(createdCustom.sizeCode, "70x35");
-    assert.equal(createdCustom.widthCm, 70);
-    assert.equal(createdCustom.heightCm, 35);
+    assert.equal(createdCustom.sizeCode, "20x20");
+    assert.equal(createdCustom.widthCm, 20);
+    assert.equal(createdCustom.heightCm, 20);
     assert.equal(createdCustom.quotedPriceVnd, null);
     const createdCustomId = createdCustom.id;
 
-    // Order 2: copy existing custom pad config from Order 1
+    // Order 2: copy existing custom pad config from Order 1 with 24x20 cm
     const copyOrderRes = await fetch(`${BASE}/api/custom-pads`, {
       method: "POST",
       headers: {
@@ -573,8 +572,7 @@ async function main() {
         Cookie: customerCookie,
       },
       body: JSON.stringify({
-        widthCm: 70,
-        heightCm: 35,
+        sizeCode: "24x20",
         imageData: tinyPngDataUrl,
         sourceConfigId: createdCustomId,
         customerName: "Trần Văn Bình",
