@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AdminAuthGateIsland } from "@/components/features/AdminAuthGateIsland";
 import { AdminCreditIsland } from "@/components/features/AdminCreditIsland";
+import { AdminCustomPadsIsland } from "@/components/features/AdminCustomPadsIsland";
 import { AdminMcpConsoleIsland } from "@/components/features/AdminMcpConsoleIsland";
 import { AdminOrdersIsland } from "@/components/features/AdminOrdersIsland";
 import { AdminProductsIsland } from "@/components/features/AdminProductsIsland";
@@ -29,7 +30,7 @@ export function AdminWorkspaceShell({
   );
   const [role, setRole] = useState<"ADMIN" | "STAFF">(initialRole ?? "ADMIN");
   const [activeTab, setActiveTab] = useState<
-    "orders" | "products" | "vouchers" | "credit" | "mcp" | "users"
+    "orders" | "custom_pads" | "products" | "vouchers" | "credit" | "mcp" | "users"
   >("orders");
 
   if (customerDenied) {
@@ -106,6 +107,17 @@ export function AdminWorkspaceShell({
                 }`}
               >
                 Đơn hàng
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("custom_pads")}
+                className={`px-3 py-1.5 rounded text-sm font-medium cursor-pointer transition-colors ${
+                  activeTab === "custom_pads"
+                    ? "bg-white/10 text-secondary-fixed"
+                    : "text-surface/70 hover:text-surface hover:bg-white/5"
+                }`}
+              >
+                Pad Custom
               </button>
               <button
                 type="button"
@@ -196,6 +208,7 @@ export function AdminWorkspaceShell({
 
       <main className="flex-1 max-w-[1400px] w-full mx-auto px-6 lg:px-10 py-8">
         {activeTab === "orders" && <AdminOrdersIsland />}
+        {activeTab === "custom_pads" && <AdminCustomPadsIsland />}
         {activeTab === "products" && <AdminProductsIsland />}
         {activeTab === "vouchers" && <AdminVouchersIsland />}
         {activeTab === "credit" && role === "ADMIN" && <AdminCreditIsland />}

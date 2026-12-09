@@ -139,13 +139,6 @@ export interface OrderSummary {
   note: string;
   createdAt: string;
   updatedAt: string;
-  customPadPreview?: {
-    id: string;
-    sizeCode: CustomPadSizeCode;
-    sizeLabel: string;
-    imageData: string;
-    isPublic: boolean;
-  } | null;
 }
 
 export interface OrderPublicStatus {
@@ -467,39 +460,44 @@ export interface VoucherPreviewResult {
 }
 
 export type CustomPadSizeCode = string;
+export type CustomPadOrderStatus =
+  | "new"
+  | "quoted"
+  | "confirmed"
+  | "printing"
+  | "completed"
+  | "cancelled";
 
-export interface CustomPadSizeOption {
+export interface CustomPadQuickSize {
   code: string;
   label: string;
-  category: ProductCategory;
   widthCm: number;
   heightCm: number;
-  dimensionsCm: string;
-  priceVnd: number;
-  aspectRatio: string;
-  subtitle: string;
 }
 
 export interface CustomPadConfigItem {
   id: string;
-  sourceType: "custom" | "catalog_order";
-  orderCode: string | null;
+  requestCode: string;
   buyerName: string;
-  productName: string;
-  sizeCode: string;
   widthCm: number;
   heightCm: number;
+  sizeCode: string;
   sizeLabel: string;
-  priceVnd: number;
-  quantity: number;
   imageData: string;
-  channel: OrderChannel;
-  orderStatus: OrderStatus;
+  quotedPriceVnd: number | null;
+  status: CustomPadOrderStatus;
   sourceConfigId: string | null;
   copiesCount: number;
-  sameConfigCount: number;
   isPublic: boolean;
   createdAt: string;
+}
+
+export interface AdminCustomPadOrderItem extends CustomPadConfigItem {
+  customerName: string;
+  customerPhone: string;
+  shippingAddress: string;
+  note: string;
+  updatedAt: string;
 }
 
 export interface CreateCustomPadOrderInput {
@@ -511,8 +509,6 @@ export interface CreateCustomPadOrderInput {
   customerName: string;
   customerPhone: string;
   shippingAddress: string;
-  paymentMethod?: PaymentMethod;
   note?: string;
-  voucherCode?: string;
   userId?: string | null;
 }

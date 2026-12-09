@@ -225,45 +225,111 @@ async function migrateExistingSchema(
   await db.exec("DROP TABLE IF EXISTS guest_addresses");
   await db.run("DELETE FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%'");
 
-  const customPadTable = await db.get<{ sql?: string }>(
-    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders'",
+  const customPadCols = await db.all<{ name: string }>(
+    "PRAGMA table_info(custom_pad_orders)",
   );
-  if (customPadTable?.sql && customPadTable.sql.includes("CHECK (size_code IN")) {
+  const hasRequestCodeCol = customPadCols.some((c) => c.name === "request_code");
+  if (customPadCols.length > 0 && !hasRequestCodeCol) {
+    const existingCustomRows = await db.all<{
+      id: string;
+      order_id: string | null;
+      order_code: string | null;
+      buyer_name: string;
+      size_code: string;
+      size_label: string;
+      image_data: string;
+      source_config_id: string | null;
+      copies_count: number;
+      is_public: number;
+      created_at: string;
+      customer_name: string | null;
+      customer_phone: string | null;
+      shipping_address: string | null;
+      user_id: string | null;
+      note: string | null;
+    }>(
+      `SELECT c.id, c.order_id, c.order_code, c.buyer_name, c.size_code, c.size_label,
+              c.image_data, c.source_config_id, c.copies_count, c.is_public, c.created_at,
+              o.customer_name, o.customer_phone, o.shipping_address, o.user_id, o.note
+       FROM custom_pad_orders c
+       LEFT JOIN orders o ON o.id = c.order_id`,
+    );
+
     const tx = await client.transaction("write");
     const txDb = wrapExecutor(tx);
     try {
       await txDb.exec(`
         CREATE TABLE custom_pad_orders_new (
           id TEXT PRIMARY KEY,
-          order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
-          order_code TEXT,
+          request_code TEXT NOT NULL UNIQUE,
+          user_id TEXT,
           buyer_name TEXT NOT NULL,
+          customer_name TEXT NOT NULL,
+          customer_phone TEXT NOT NULL,
+          shipping_address TEXT NOT NULL,
+          width_cm INTEGER NOT NULL CHECK (width_cm >= 15 AND width_cm <= 160),
+          height_cm INTEGER NOT NULL CHECK (height_cm >= 15 AND height_cm <= 100),
           size_code TEXT NOT NULL,
           size_label TEXT NOT NULL,
-          price_vnd INTEGER NOT NULL CHECK (price_vnd >= 0),
-          quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
           image_data TEXT NOT NULL,
+          quoted_price_vnd INTEGER CHECK (quoted_price_vnd IS NULL OR quoted_price_vnd >= 0),
+          status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'quoted', 'confirmed', 'printing', 'completed', 'cancelled')),
+          note TEXT NOT NULL DEFAULT '',
           source_config_id TEXT,
           copies_count INTEGER NOT NULL DEFAULT 0 CHECK (copies_count >= 0),
           is_public INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0, 1)),
-          created_at TEXT NOT NULL
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
         );
-        INSERT INTO custom_pad_orders_new (
-          id, order_id, order_code, buyer_name, size_code, size_label,
-          price_vnd, quantity, image_data, source_config_id, copies_count,
-          is_public, created_at
-        )
-        SELECT
-          id, order_id, order_code, buyer_name, size_code, size_label,
-          price_vnd, quantity, image_data, source_config_id, copies_count,
-          is_public, created_at
-        FROM custom_pad_orders;
+      `);
+
+      for (const r of existingCustomRows) {
+        const m = /^(\d{1,3})\s*[x×*]\s*(\d{1,3})$/i.exec(r.size_code.trim());
+        const w = m ? Math.min(Math.max(Number(m[1]), 15), 160) : 80;
+        const h = m ? Math.min(Math.max(Number(m[2]), 15), 100) : 30;
+        const reqCode = r.order_code
+          ? r.order_code.replace(/^QACW-/i, "CPAD-")
+          : `CPAD-${r.id.replace(/^cpo-/i, "").toUpperCase()}`;
+
+        await txDb.run(
+          `INSERT INTO custom_pad_orders_new (
+            id, request_code, user_id, buyer_name, customer_name, customer_phone,
+            shipping_address, width_cm, height_cm, size_code, size_label,
+            image_data, quoted_price_vnd, status, note, source_config_id,
+            copies_count, is_public, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'new', ?, ?, ?, ?, ?, ?)`,
+          r.id,
+          reqCode,
+          r.user_id ?? null,
+          r.buyer_name,
+          r.customer_name || r.buyer_name,
+          r.customer_phone || "",
+          r.shipping_address || "",
+          w,
+          h,
+          `${w}x${h}`,
+          `${w}×${h} cm`,
+          r.image_data,
+          r.note || "",
+          r.source_config_id,
+          r.copies_count ?? 0,
+          r.is_public ?? 1,
+          r.created_at,
+          r.created_at,
+        );
+      }
+
+      // Remove old coupled custom-only rows from orders so old orders table stays pure
+      const coupledOrderIds = existingCustomRows
+        .map((r) => r.order_id)
+        .filter((id): id is string => Boolean(id));
+      for (const oid of coupledOrderIds) {
+        await txDb.run("DELETE FROM orders WHERE id = ?", oid);
+      }
+
+      await txDb.exec(`
         DROP TABLE custom_pad_orders;
         ALTER TABLE custom_pad_orders_new RENAME TO custom_pad_orders;
-        CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_public_created
-          ON custom_pad_orders(is_public, created_at DESC);
-        CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_order_id
-          ON custom_pad_orders(order_id);
       `);
       await tx.commit();
     } catch (err) {
@@ -277,6 +343,15 @@ async function migrateExistingSchema(
       tx.close();
     }
   }
+
+  await db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_public_created
+      ON custom_pad_orders(is_public, created_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_pad_orders_request_code
+      ON custom_pad_orders(request_code);
+    CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_status_created
+      ON custom_pad_orders(status, created_at DESC);
+  `);
 
   // Backfill first default address into user_addresses for existing users with shipping_address
   const usersToBackfill = await db.all<{
@@ -326,7 +401,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
       staleDupCnt: number;
       hasCustomPadTable: number;
       fakeCustomSeedCnt: number;
-      hasFlexibleCustomSize: number;
+      hasStandaloneCustomPads: number;
     }>(
       `SELECT
         (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email') AS hasUserEmail,
@@ -341,7 +416,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         (SELECT COUNT(*) FROM products WHERE id IN ('prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid') AND is_active = 1) AS staleDupCnt,
         (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders') AS hasCustomPadTable,
         (SELECT COUNT(*) FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%') AS fakeCustomSeedCnt,
-        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders' AND sql NOT LIKE '%CHECK (size_code IN%') AS hasFlexibleCustomSize`,
+        (SELECT COUNT(*) FROM pragma_table_info('custom_pad_orders') WHERE name = 'request_code') AS hasStandaloneCustomPads`,
     );
     return Boolean(
       row &&
@@ -357,7 +432,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         Number(row.staleDupCnt) === 0 &&
         Number(row.hasCustomPadTable) >= 1 &&
         Number(row.fakeCustomSeedCnt) === 0 &&
-        Number(row.hasFlexibleCustomSize) >= 1,
+        Number(row.hasStandaloneCustomPads) >= 1,
     );
   } catch {
     return false;

@@ -12,7 +12,6 @@ import {
 import type {
   AdminKpis,
   AdminUserItem,
-  CustomPadSizeCode,
   McpConsoleStatus,
   McpLogItem,
   OrderChannel,
@@ -296,49 +295,8 @@ export async function listAdminOrders(
     offset,
   );
 
-  const orderIds = rows.map((r) => r.id);
-  const customMap = new Map<
-    string,
-    {
-      id: string;
-      sizeCode: CustomPadSizeCode;
-      sizeLabel: string;
-      imageData: string;
-      isPublic: boolean;
-    }
-  >();
-
-  if (orderIds.length > 0) {
-    const placeholders = orderIds.map(() => "?").join(", ");
-    const customRows = await db.all<{
-      id: string;
-      order_id: string;
-      size_code: CustomPadSizeCode;
-      size_label: string;
-      image_data: string;
-      is_public: number;
-    }>(
-      `SELECT id, order_id, size_code, size_label, image_data, is_public
-       FROM custom_pad_orders
-       WHERE order_id IN (${placeholders})`,
-      ...orderIds,
-    );
-    for (const c of customRows) {
-      customMap.set(c.order_id, {
-        id: c.id,
-        sizeCode: c.size_code,
-        sizeLabel: c.size_label,
-        imageData: c.image_data,
-        isPublic: c.is_public === 1,
-      });
-    }
-  }
-
   return {
-    items: rows.map((r) => ({
-      ...mapOrderRow(r),
-      customPadPreview: customMap.get(r.id) ?? null,
-    })),
+    items: rows.map(mapOrderRow),
     total,
     page,
     pageSize,

@@ -3,7 +3,7 @@ import { getAdminTokenFromCookies, handleApiError, ok } from "@/lib/api-response
 import { tryGetUserIdFromToken } from "@/services/AuthService";
 import {
   createCustomPadOrder,
-  listPublicPlacedOrdersAndSizes,
+  listPublicCustomPads,
 } from "@/services/CustomPadService";
 import type { CreateCustomPadOrderInput } from "@/types/domain";
 
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     const limitParam = searchParams.get("limit");
     const limit = limitParam ? Number(limitParam) : undefined;
 
-    const data = await listPublicPlacedOrdersAndSizes({ sizeCode, sort, limit });
+    const data = await listPublicCustomPads({ sizeCode, sort, limit });
     return ok(data);
   } catch (err) {
     return handleApiError(err);

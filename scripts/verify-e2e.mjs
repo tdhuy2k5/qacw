@@ -489,30 +489,30 @@ async function main() {
     assert.equal(afterNewPhoneAddrs.data.items.length, 4);
     assert.ok(afterNewPhoneAddrs.data.items.some((a) => a.phone === "0988777666"));
 
-    // 11. Custom Pad Feature (2-param configurator, real orders gallery & copy-config flow)
+    // 11. Standalone Custom Pad Feature (completely isolated from orders table, no preset pricing)
     const customPageRes = await fetch(`${BASE}/pad-custom`);
     assert.equal(customPageRes.status, 200);
     const customPageHtml = await customPageRes.text();
     assert.ok(customPageHtml.includes("Đặt Pad Chuột"));
-    assert.ok(customPageHtml.includes("Những Người Đã Đặt"));
+    assert.ok(customPageHtml.includes("Những Người Đã Đặt Custom"));
+
+    const preOrdersCount = (
+      await (await fetch(`${BASE}/api/admin/orders`, { headers: { Cookie: cookieHeader } })).json()
+    ).data.kpis.totalOrders;
 
     const listCustomRes = await fetch(`${BASE}/api/custom-pads`);
     assert.equal(listCustomRes.status, 200);
     const listCustomJson = await listCustomRes.json();
-    // Custom Pad gallery starts clean (only custom_pad_orders) and NO fake cpo-seed rows
     assert.ok(Array.isArray(listCustomJson.data.items));
     assert.equal(listCustomJson.data.totalCustomOrdersCount, 0);
-    assert.ok(!listCustomJson.data.items.some((i) => i.id.startsWith("cpo-seed-")));
-    assert.equal(listCustomJson.data.sizeOptions.length, 4);
-    const price90x40 = listCustomJson.data.sizeOptions.find((s) => s.code === "90x40").priceVnd;
-    assert.equal(price90x40, 215000); // derived from products table MIN(price_vnd)
 
     // Reject invalid image format
     const badImgRes = await fetch(`${BASE}/api/custom-pads`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        sizeCode: "80x30",
+        widthCm: 80,
+        heightCm: 30,
         imageData: "javascript:alert(1)",
         customerName: "Test Bad",
         customerPhone: "0912345678",
@@ -537,7 +537,7 @@ async function main() {
     });
     assert.equal(badDimRes.status, 400);
 
-    // Order 1: upload custom PNG image with arbitrary numeric size 70x35 cm
+    // Order 1: upload custom PNG image with arbitrary numeric size 70x35 cm (no preset price)
     const tinyPngDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     const customOrder1Res = await fetch(`${BASE}/api/custom-pads`, {
@@ -553,17 +553,17 @@ async function main() {
         customerName: "Nguyễn Thị Hoa",
         customerPhone: "0911222333",
         shippingAddress: "Số 55 Đường Giải Phóng, Hà Nội",
-        paymentMethod: "COD",
       }),
     });
     assert.equal(customOrder1Res.status, 201);
     const customOrder1Json = await customOrder1Res.json();
-    assert.equal(customOrder1Json.data.customConfig.sizeCode, "70x35");
-    assert.equal(customOrder1Json.data.customConfig.widthCm, 70);
-    assert.equal(customOrder1Json.data.customConfig.heightCm, 35);
-    assert.ok(customOrder1Json.data.order.totalVnd >= 139000 && customOrder1Json.data.order.totalVnd <= 215000);
-    const customOrderCode = customOrder1Json.data.order.orderCode;
-    const createdCustomId = customOrder1Json.data.customConfig.id;
+    const createdCustom = customOrder1Json.data.customOrder;
+    assert.ok(createdCustom.requestCode.startsWith("CPAD-"));
+    assert.equal(createdCustom.sizeCode, "70x35");
+    assert.equal(createdCustom.widthCm, 70);
+    assert.equal(createdCustom.heightCm, 35);
+    assert.equal(createdCustom.quotedPriceVnd, null);
+    const createdCustomId = createdCustom.id;
 
     // Order 2: copy existing custom pad config from Order 1
     const copyOrderRes = await fetch(`${BASE}/api/custom-pads`, {
@@ -580,19 +580,15 @@ async function main() {
         customerName: "Trần Văn Bình",
         customerPhone: "0911222444",
         shippingAddress: "12 Phố Huế, Hà Nội",
-        paymentMethod: "COD",
       }),
     });
     assert.equal(copyOrderRes.status, 201);
 
-    // Verify lookup works for custom pad order
-    const customLookupRes = await fetch(
-      `${BASE}/api/orders/lookup?orderCode=${encodeURIComponent(customOrderCode)}&phone=2333`,
-    );
-    assert.equal(customLookupRes.status, 200);
-    const customLookupJson = await customLookupRes.json();
-    assert.equal(customLookupJson.data.items.length, 1);
-    assert.ok(customLookupJson.data.items[0].productName.includes("Pad Custom"));
+    // Verify old orders table count is 100% unaffected by custom pad orders
+    const postOrdersCount = (
+      await (await fetch(`${BASE}/api/admin/orders`, { headers: { Cookie: cookieHeader } })).json()
+    ).data.kpis.totalOrders;
+    assert.equal(postOrdersCount, preOrdersCount);
 
     // Verify copiesCount incremented on the real custom order and both appear in gallery
     const afterCustomListJson = await (
@@ -601,7 +597,7 @@ async function main() {
     const updatedCustom1 = afterCustomListJson.data.items.find((i) => i.id === createdCustomId);
     assert.equal(updatedCustom1.copiesCount, 1);
 
-    // Verify admin visibility moderation & RBAC
+    // Verify admin custom pad endpoints & RBAC
     const unauthCustomPatch = await fetch(`${BASE}/api/admin/custom-pads`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Cookie: customerCookie },
@@ -609,19 +605,34 @@ async function main() {
     });
     assert.equal(unauthCustomPatch.status, 403);
 
+    const adminCustomList = await fetch(`${BASE}/api/admin/custom-pads`, {
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(adminCustomList.status, 200);
+    const adminCustomListJson = await adminCustomList.json();
+    assert.equal(adminCustomListJson.data.items.length, 2);
+
     const adminCustomPatch = await fetch(`${BASE}/api/admin/custom-pads`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Cookie: cookieHeader },
-      body: JSON.stringify({ customPadId: createdCustomId, isPublic: false }),
+      body: JSON.stringify({
+        customPadId: createdCustomId,
+        status: "quoted",
+        quotedPriceVnd: 150000,
+        isPublic: false,
+      }),
     });
     assert.equal(adminCustomPatch.status, 200);
+    const adminPatchJson = await adminCustomPatch.json();
+    assert.equal(adminPatchJson.data.item.status, "quoted");
+    assert.equal(adminPatchJson.data.item.quotedPriceVnd, 150000);
 
     const afterHideListJson = await (
       await fetch(`${BASE}/api/custom-pads`)
     ).json();
     assert.ok(!afterHideListJson.data.items.some((i) => i.id === createdCustomId));
 
-    console.log("ALL E2E VERIFICATION CHECKS PASSED (including Custom Pad)");
+    console.log("ALL E2E VERIFICATION CHECKS PASSED (including isolated Custom Pad)");
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 300));

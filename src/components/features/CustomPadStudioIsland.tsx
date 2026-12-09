@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -15,8 +14,6 @@ import {
   X,
 } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
-import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
-import { useCart } from "@/hooks/useCart";
 import {
   getDefaultShippingContact,
   notifyAuthChanged,
@@ -24,25 +21,19 @@ import {
   useSession,
 } from "@/hooks/useSession";
 import {
-  calculateCustomPadPriceFromTiers,
+  COMMON_PAD_SIZES,
   MAX_PAD_HEIGHT_CM,
   MAX_PAD_WIDTH_CM,
   MIN_PAD_HEIGHT_CM,
   MIN_PAD_WIDTH_CM,
 } from "@/lib/custom-pad-sizes";
 import { formatVnd } from "@/lib/format";
-import { buildZaloConsultationUrl } from "@/lib/zalo";
-import type {
-  CustomPadConfigItem,
-  CustomPadSizeOption,
-  OrderSummary,
-  PaymentMethod,
-  VoucherPreviewResult,
-} from "@/types/domain";
+import type { CustomPadConfigItem } from "@/types/domain";
 
 const MAX_RAW_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
 const INITIAL_VISIBLE_ORDERS = 6;
+const ZALO_HOTLINE = "0988686868";
 
 async function compressImageToDataUrl(file: File): Promise<string> {
   if (!ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) {
@@ -98,22 +89,28 @@ function formatShortDate(iso: string): string {
   }
 }
 
+function buildCustomZaloUrl(label: string, requestCode?: string, note?: string): string {
+  const lines = [
+    "Xin chào NULLH2O Gear, tôi muốn đặt / nhận báo giá Pad Chuột Custom:",
+    requestCode ? `- Mã yêu cầu: ${requestCode}` : "",
+    `- Kích thước: ${label}`,
+    note && note.trim() ? `- Ghi chú: ${note.trim()}` : "",
+  ].filter(Boolean);
+  return `https://zalo.me/${ZALO_HOTLINE}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
 export function CustomPadStudioIsland({
-  sizeOptions,
   initialItems,
   initialTotalCustomOrders,
   initialTotalCopies,
 }: {
-  sizeOptions: CustomPadSizeOption[];
   initialItems: CustomPadConfigItem[];
   initialTotalCustomOrders: number;
   initialTotalCopies: number;
 }) {
-  const { recordRecentOrder } = useCart();
   const { session } = useSession();
 
   // Strictly 2 customizer parameters: (1) widthCm x heightCm numeric dimensions, (2) imageData
-  const [sizes, setSizes] = useState<CustomPadSizeOption[]>(sizeOptions);
   const [widthInput, setWidthInput] = useState<string>("80");
   const [heightInput, setHeightInput] = useState<string>("30");
   const [imageData, setImageData] = useState<string>("");
@@ -122,7 +119,7 @@ export function CustomPadStudioIsland({
   const [processingImage, setProcessingImage] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
-  // Real placed custom orders list state (displayed at top-right)
+  // Real placed custom orders list state (top-right)
   const [communityItems, setCommunityItems] = useState<CustomPadConfigItem[]>(initialItems);
   const [totalCustomOrdersCount, setTotalCustomOrdersCount] = useState(
     initialTotalCustomOrders,
@@ -134,17 +131,16 @@ export function CustomPadStudioIsland({
   const [loadingList, setLoadingList] = useState(false);
   const [hasFiltered, setHasFiltered] = useState(false);
 
-  // Checkout modal state
+  // Request modal state (separate from catalog checkout)
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("COD");
   const [note, setNote] = useState("");
-  const [appliedVoucher, setAppliedVoucher] = useState<VoucherPreviewResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [createdOrder, setCreatedOrder] = useState<OrderSummary | null>(null);
+  const [createdCustomOrder, setCreatedCustomOrder] =
+    useState<CustomPadConfigItem | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
@@ -181,16 +177,6 @@ export function CustomPadStudioIsland({
     };
   }, [widthInput, heightInput]);
 
-  const computedPriceVnd = useMemo(
-    () =>
-      calculateCustomPadPriceFromTiers(
-        parsedDimensions.widthCm,
-        parsedDimensions.heightCm,
-        sizes,
-      ),
-    [parsedDimensions.widthCm, parsedDimensions.heightCm, sizes],
-  );
-
   const visibleOrders = useMemo(
     () =>
       showAllOrders
@@ -213,16 +199,12 @@ export function CustomPadStudioIsland({
         const json = (await res.json()) as {
           ok: boolean;
           data?: {
-            sizeOptions: CustomPadSizeOption[];
             items: CustomPadConfigItem[];
             totalCustomOrdersCount: number;
             totalCopiesCount: number;
           };
         };
         if (res.ok && json.ok && json.data) {
-          if (json.data.sizeOptions.length > 0) {
-            setSizes(json.data.sizeOptions);
-          }
           setCommunityItems(json.data.items);
           setTotalCustomOrdersCount(json.data.totalCustomOrdersCount);
           setTotalCopiesCount(json.data.totalCopiesCount);
@@ -275,13 +257,12 @@ export function CustomPadStudioIsland({
       return;
     }
     if (!imageData) {
-      setParamError("Vui lòng upload ảnh bạn muốn in hoặc chọn 1 đơn bên phải.");
+      setParamError("Vui lòng upload ảnh bạn muốn in hoặc chọn 1 mẫu bên phải.");
       return;
     }
     setParamError(null);
-    setCreatedOrder(null);
+    setCreatedCustomOrder(null);
     setSubmitError(null);
-    setAppliedVoucher(null);
     const contact = getDefaultShippingContact(session);
     if (!customerName && contact.recipientName) setCustomerName(contact.recipientName);
     if (!customerPhone && contact.phone) setCustomerPhone(contact.phone);
@@ -306,33 +287,25 @@ export function CustomPadStudioIsland({
           heightCm: parsedDimensions.heightCm,
           sizeCode: parsedDimensions.code,
           imageData,
-          sourceConfigId: copiedFrom?.sourceType === "custom" ? copiedFrom.id : null,
+          sourceConfigId: copiedFrom?.id ?? null,
           customerName,
           customerPhone,
           shippingAddress,
-          paymentMethod,
-          note:
-            copiedFrom && copiedFrom.sourceType === "catalog_order" && copiedFrom.orderCode
-              ? [note.trim(), `Chọn giống đơn ${copiedFrom.orderCode}`]
-                  .filter(Boolean)
-                  .join(" · ")
-              : note,
-          voucherCode: appliedVoucher?.voucher.code,
+          note,
         }),
       });
       const json = (await res.json()) as {
         ok: boolean;
-        data?: { order: OrderSummary; customConfig: CustomPadConfigItem };
+        data?: { customOrder: CustomPadConfigItem };
         error?: { message: string };
       };
 
       if (!res.ok || !json.ok || !json.data) {
-        setSubmitError(json.error?.message || "Không thể tạo đơn hàng Pad Custom.");
+        setSubmitError(json.error?.message || "Không thể gửi yêu cầu Pad Custom.");
         return;
       }
 
-      setCreatedOrder(json.data.order);
-      recordRecentOrder(json.data.order, customerPhone);
+      setCreatedCustomOrder(json.data.customOrder);
       if (!session.authenticated) {
         saveGuestAddressIfNotExists({
           recipientName: customerName,
@@ -341,30 +314,18 @@ export function CustomPadStudioIsland({
         });
       }
       notifyAuthChanged();
-      setAppliedVoucher(null);
       setNote("");
       await refreshCommunityList(filterSize, sortBy);
     } catch {
-      setSubmitError("Lỗi kết nối máy chủ khi đặt hàng.");
+      setSubmitError("Lỗi kết nối máy chủ khi gửi yêu cầu đặt in.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  const zaloHandoff = buildZaloConsultationUrl(
-    [
-      {
-        name: `Pad Chuột Custom (${parsedDimensions.label})${copiedFrom ? ` - theo đơn ${copiedFrom.orderCode ?? copiedFrom.buyerName}` : ""}`,
-        quantity: 1,
-        priceVnd: computedPriceVnd,
-      },
-    ],
-    note,
-  );
-
   return (
     <div className="space-y-10 pb-20">
-      {/* Compact Hero + Real Order Stats Header */}
+      {/* Compact Hero + Custom Stats */}
       <section className="border-b border-outline-variant/30 bg-surface-container-low/50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-8 lg:py-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -378,7 +339,7 @@ export function CustomPadStudioIsland({
                 <span className="italic font-normal">Custom Ảnh Riêng</span>
               </h1>
               <p className="font-body-md text-sm text-on-surface-variant font-light leading-relaxed">
-                Nhập <strong>kích thước (cm)</strong> và <strong>upload ảnh bạn muốn</strong> ở bên trái, hoặc chọn nhanh đúng cấu hình từ các đơn Custom thực tế ở bên phải.
+                Chỉ cần nhập <strong>kích thước (cm)</strong> và <strong>upload ảnh bạn muốn</strong> ở bên trái, hoặc chọn nhanh cấu hình của những người đã đặt ở bên phải. Shop sẽ kiểm tra file in và báo giá chi tiết theo đúng kích thước bạn yêu cầu.
               </p>
             </div>
 
@@ -406,10 +367,10 @@ export function CustomPadStudioIsland({
         </div>
       </section>
 
-      {/* Main Split: Left 2-Param Form (5 cols) + Right Real Order History (7 cols) */}
+      {/* Main Split: Left 2-Param Form (5 cols) + Right Custom Order History (7 cols) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT: 2-Parameter Custom Pad Form (preview renders inline ONLY once an image is chosen) */}
+          {/* LEFT: 2-Parameter Custom Pad Form (no preset pricing) */}
           <div
             ref={formRef}
             className="lg:col-span-5 lg:sticky lg:top-24 bg-surface-container-lowest rounded-xl filigree-gold-border p-5 sm:p-6 space-y-5 shadow-sm scroll-mt-24"
@@ -420,8 +381,8 @@ export function CustomPadStudioIsland({
                 <label className="text-xs uppercase tracking-wider font-semibold text-primary">
                   1. Nhập kích thước pad (cm) *
                 </label>
-                <span className="text-xs font-semibold text-secondary">
-                  {formatVnd(computedPriceVnd)}
+                <span className="text-xs font-mono text-secondary font-medium">
+                  {parsedDimensions.label}
                 </span>
               </div>
 
@@ -485,7 +446,7 @@ export function CustomPadStudioIsland({
               ) : (
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-outline pt-0.5">
                   <span>Điền nhanh:</span>
-                  {sizes.map((s) => (
+                  {COMMON_PAD_SIZES.map((s) => (
                     <button
                       key={s.code}
                       type="button"
@@ -570,9 +531,9 @@ export function CustomPadStudioIsland({
                       <span className="inline-flex items-center gap-1.5 truncate">
                         <Copy className="w-3 h-3 text-secondary-fixed shrink-0" />
                         <span className="truncate">
-                          Theo đơn{" "}
+                          Theo mẫu{" "}
                           <strong className="text-secondary-fixed">
-                            {copiedFrom.orderCode ?? copiedFrom.buyerName}
+                            {copiedFrom.requestCode}
                           </strong>
                         </span>
                       </span>
@@ -644,14 +605,14 @@ export function CustomPadStudioIsland({
               )}
             </div>
 
-            {/* Price & Order Action */}
+            {/* Order Action (no upfront guessed price) */}
             <div className="pt-3 border-t border-outline-variant/30 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-on-surface-variant">
-                  Đơn giá ({parsedDimensions.label})
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-on-surface-variant">
+                  Kích thước đã chọn
                 </span>
-                <span className="font-headline-md text-2xl text-primary font-semibold">
-                  {formatVnd(computedPriceVnd)}
+                <span className="font-semibold text-primary">
+                  {parsedDimensions.label} · Báo giá sau khi duyệt file
                 </span>
               </div>
 
@@ -664,17 +625,21 @@ export function CustomPadStudioIsland({
               </button>
 
               <a
-                href={zaloHandoff.url}
+                href={buildCustomZaloUrl(
+                  parsedDimensions.label,
+                  copiedFrom?.requestCode,
+                  note,
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-4 rounded border border-outline-variant/70 hover:border-primary text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors"
               >
-                Gửi file &amp; tư vấn thêm qua Zalo
+                Gửi file &amp; hỏi giá nhanh qua Zalo
               </a>
             </div>
           </div>
 
-          {/* RIGHT (Top-Right): Real Placed Orders History & Configurations */}
+          {/* RIGHT (Top-Right): Real Custom Order History */}
           <div id="cong-dong-custom" className="lg:col-span-7 space-y-5">
             <div className="flex flex-col gap-4 pb-4 border-b border-outline-variant/30">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -695,7 +660,7 @@ export function CustomPadStudioIsland({
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                   {[
                     { label: "Tất cả", value: "all" },
-                    ...sizes.map((s) => ({
+                    ...COMMON_PAD_SIZES.map((s) => ({
                       label: s.code,
                       value: s.code,
                     })),
@@ -754,7 +719,7 @@ export function CustomPadStudioIsland({
             ) : communityItems.length === 0 ? (
               <div className="py-12 text-center rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-2">
                 <p className="font-headline-sm text-lg text-primary">
-                  Chưa có đơn hàng nào khớp bộ lọc kích thước này
+                  Chưa có đơn custom nào khớp bộ lọc kích thước này
                 </p>
                 <p className="text-xs text-on-surface-variant">
                   Hãy nhập kích thước và upload ảnh ở bên trái để đặt đơn đầu tiên!
@@ -778,15 +743,17 @@ export function CustomPadStudioIsland({
                           <div className="relative aspect-[16/10] bg-[#18201b] overflow-hidden">
                             <img
                               src={item.imageData}
-                              alt={`${item.productName} - ${item.buyerName}`}
+                              alt={`Pad custom ${item.sizeLabel} - ${item.buyerName}`}
                               className="w-full h-full object-cover"
                             />
                             <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded bg-primary/90 text-surface-bright text-[11px] font-mono font-medium backdrop-blur-sm">
                               {item.widthCm}×{item.heightCm} cm
                             </span>
-                            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-black/65 text-secondary-fixed text-[11px] font-semibold backdrop-blur-sm">
-                              {formatVnd(item.priceVnd)}
-                            </span>
+                            {item.quotedPriceVnd != null && (
+                              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-black/65 text-secondary-fixed text-[11px] font-semibold backdrop-blur-sm">
+                                {formatVnd(item.quotedPriceVnd)}
+                              </span>
+                            )}
                           </div>
 
                           <div className="p-4 space-y-2">
@@ -795,42 +762,26 @@ export function CustomPadStudioIsland({
                                 <h3 className="text-sm font-semibold text-primary truncate">
                                   {item.buyerName}
                                 </h3>
-                                <p className="text-[11px] text-primary/80 font-medium line-clamp-1 mt-0.5">
-                                  {item.productName}
-                                </p>
                                 <p className="text-[11px] text-outline mt-0.5">
-                                  {item.sizeLabel} · {formatShortDate(item.createdAt)} ·{" "}
-                                  {item.channel}
+                                  Kích thước {item.sizeLabel} · {formatShortDate(item.createdAt)}
                                 </p>
                               </div>
-                              {item.orderCode && (
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-container-low text-outline shrink-0">
-                                  #{item.orderCode.slice(-4)}
-                                </span>
-                              )}
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-container-low text-outline shrink-0">
+                                #{item.requestCode.slice(-4)}
+                              </span>
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                                  item.sourceType === "custom"
-                                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                                    : "bg-surface-container-low text-on-surface-variant"
-                                }`}
-                              >
-                                {item.sourceType === "custom" ? "Đặt Custom" : "Mẫu Cửa Hàng"}
-                              </span>
-
-                              {item.sourceType === "custom" && item.copiesCount > 0 ? (
+                              {item.copiesCount > 0 ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-fixed/60 text-on-secondary-fixed text-[11px] font-medium">
                                   <Flame className="w-3 h-3 text-secondary" />
-                                  {item.copiesCount} người chọn giống
+                                  {item.copiesCount} người đã chọn giống
                                 </span>
-                              ) : item.sameConfigCount > 1 ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-fixed/50 text-on-secondary-fixed text-[11px] font-medium">
-                                  {item.sameConfigCount} lượt đã đặt
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium">
+                                  Đã đặt in custom
                                 </span>
-                              ) : null}
+                              )}
                             </div>
                           </div>
                         </div>
@@ -880,17 +831,17 @@ export function CustomPadStudioIsland({
         </div>
       </section>
 
-      {/* Checkout Modal */}
+      {/* Contact & Submit Modal (isolated from catalog checkout/payment/voucher) */}
       {checkoutOpen && (
         <div className="fixed inset-0 z-50 bg-tertiary/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div className="bg-surface-container-lowest max-w-md w-full max-h-[90dvh] flex flex-col rounded-lg filigree-gold-border shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-outline-variant/30 bg-surface-container-low flex items-center justify-between shrink-0">
               <div>
                 <h2 className="font-headline-sm text-lg text-primary font-semibold">
-                  Xác Nhận Đặt Pad Custom
+                  Gửi Yêu Cầu Đặt Pad Custom
                 </h2>
                 <p className="text-xs text-on-surface-variant">
-                  {parsedDimensions.label} — {formatVnd(computedPriceVnd)}
+                  Kích thước {parsedDimensions.label} · Shop báo giá &amp; xác nhận qua SĐT/Zalo
                 </p>
               </div>
               <button
@@ -904,35 +855,30 @@ export function CustomPadStudioIsland({
             </div>
 
             <div className="p-5 overflow-y-auto flex-1">
-              {createdOrder ? (
+              {createdCustomOrder ? (
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-primary font-semibold">
                     <CheckCircle2 className="w-5 h-5 text-secondary" />
-                    <span>Đặt Pad Custom thành công!</span>
+                    <span>Đã tiếp nhận yêu cầu Pad Custom!</span>
                   </div>
                   <p className="font-mono text-base font-semibold text-primary bg-surface-container-low px-3 py-2 rounded border border-outline-variant/40">
-                    {createdOrder.orderCode}
+                    {createdCustomOrder.requestCode}
                   </p>
-                  <p className="text-xs text-on-surface-variant">
-                    Đơn hàng của bạn đã được lưu vào hệ thống và hiển thị trong danh sách người đã đặt.
-                    <br />
-                    Tổng thanh toán: <strong>{formatVnd(createdOrder.totalVnd)}</strong>
-                    {createdOrder.voucherCode &&
-                    createdOrder.discountVnd &&
-                    createdOrder.discountVnd > 0 ? (
-                      <span className="block text-emerald-700 mt-0.5">
-                        Đã áp dụng voucher {createdOrder.voucherCode}: -
-                        {formatVnd(createdOrder.discountVnd)}
-                      </span>
-                    ) : null}
+                  <p className="text-xs text-on-surface-variant leading-relaxed">
+                    Cấu hình <strong>{createdCustomOrder.sizeLabel}</strong> của bạn đã được lưu riêng vào hệ thống và hiển thị ở danh sách bên phải. Nhân viên sẽ liên hệ báo giá chi tiết trước khi tiến hành in.
                   </p>
                   <div className="flex gap-2 pt-1">
-                    <Link
-                      href={`/tra-cuu?orderCode=${encodeURIComponent(createdOrder.orderCode)}`}
+                    <a
+                      href={buildCustomZaloUrl(
+                        createdCustomOrder.sizeLabel,
+                        createdCustomOrder.requestCode,
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="flex-1 text-center py-2.5 rounded bg-primary text-surface-bright text-xs font-medium"
                     >
-                      Tra cứu đơn ngay
-                    </Link>
+                      Nhắn Zalo nhận báo giá
+                    </a>
                     <button
                       type="button"
                       onClick={() => setCheckoutOpen(false)}
@@ -956,7 +902,7 @@ export function CustomPadStudioIsland({
                       </div>
                       <div className="text-on-surface-variant">
                         {copiedFrom
-                          ? `Theo đơn ${copiedFrom.orderCode ?? copiedFrom.buyerName}`
+                          ? `Theo mẫu ${copiedFrom.requestCode}`
                           : "Ảnh tải lên riêng"}
                       </div>
                     </div>
@@ -979,7 +925,7 @@ export function CustomPadStudioIsland({
                     required
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="Số điện thoại liên hệ *"
+                    placeholder="Số điện thoại / Zalo liên hệ *"
                     className="w-full px-3 py-2 text-xs rounded border border-outline-variant/60 bg-surface-container-lowest focus:border-primary outline-none"
                   />
                   <AddressSelectorBlock
@@ -993,45 +939,23 @@ export function CustomPadStudioIsland({
                       setCustomerPhone(addr.phone);
                     }}
                   />
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    className="w-full px-3 py-2 text-xs rounded border border-outline-variant/60 bg-surface-container-lowest focus:border-primary outline-none"
-                  >
-                    <option value="COD">Thanh toán khi nhận hàng (COD)</option>
-                    <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
-                  </select>
                   <textarea
                     rows={2}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="Ghi chú giao hàng (tùy chọn)..."
+                    placeholder="Ghi chú thêm (tùy chọn)..."
                     className="w-full px-3 py-2 text-xs rounded border border-outline-variant/60 bg-surface-container-lowest focus:border-primary outline-none"
                   />
-                  <VoucherCodeInput
-                    theme="light"
-                    subtotalVnd={computedPriceVnd}
-                    applied={appliedVoucher}
-                    onApply={setAppliedVoucher}
-                  />
-                  <div className="flex items-center justify-between text-xs pt-1 border-t border-outline-variant/30">
-                    <span className="text-on-surface-variant">Thanh toán dự kiến</span>
-                    <strong className="text-sm text-primary">
-                      {formatVnd(
-                        Math.max(
-                          0,
-                          computedPriceVnd - (appliedVoucher?.discountVnd ?? 0),
-                        ),
-                      )}
-                    </strong>
-                  </div>
+
                   <button
                     type="submit"
                     disabled={submitting}
                     className="w-full py-3 rounded bg-primary text-surface-bright text-xs uppercase tracking-wider font-semibold hover:bg-tertiary-container cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2"
                   >
                     {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>{submitting ? "Đang tạo đơn..." : "Xác Nhận Đặt In Pad"}</span>
+                    <span>
+                      {submitting ? "Đang gửi yêu cầu..." : "Xác Nhận Đặt Pad Custom"}
+                    </span>
                   </button>
                 </form>
               )}

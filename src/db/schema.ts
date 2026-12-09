@@ -251,22 +251,27 @@ CREATE INDEX IF NOT EXISTS idx_vouchers_status_created ON vouchers(is_used, is_a
 
 CREATE TABLE IF NOT EXISTS custom_pad_orders (
   id TEXT PRIMARY KEY,
-  order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
-  order_code TEXT,
+  request_code TEXT NOT NULL UNIQUE,
+  user_id TEXT,
   buyer_name TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  shipping_address TEXT NOT NULL,
+  width_cm INTEGER NOT NULL CHECK (width_cm >= 15 AND width_cm <= 160),
+  height_cm INTEGER NOT NULL CHECK (height_cm >= 15 AND height_cm <= 100),
   size_code TEXT NOT NULL,
   size_label TEXT NOT NULL,
-  price_vnd INTEGER NOT NULL CHECK (price_vnd >= 0),
-  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
   image_data TEXT NOT NULL,
+  quoted_price_vnd INTEGER CHECK (quoted_price_vnd IS NULL OR quoted_price_vnd >= 0),
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'quoted', 'confirmed', 'printing', 'completed', 'cancelled')),
+  note TEXT NOT NULL DEFAULT '',
   source_config_id TEXT,
   copies_count INTEGER NOT NULL DEFAULT 0 CHECK (copies_count >= 0),
   is_public INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0, 1)),
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_public_created
   ON custom_pad_orders(is_public, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_order_id
-  ON custom_pad_orders(order_id);
 `;

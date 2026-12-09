@@ -275,32 +275,6 @@ export async function lookupOrderPublic(
     order.id,
   );
 
-  let resolvedItems = items.map((i) => ({
-    productName: i.product_name,
-    quantity: i.quantity,
-    unitPriceVnd: i.unit_price_vnd,
-    subtotalVnd: i.subtotal_vnd,
-  }));
-
-  if (resolvedItems.length === 0) {
-    const customRows = await db.all<{
-      size_label: string;
-      quantity: number;
-      price_vnd: number;
-    }>(
-      "SELECT size_label, quantity, price_vnd FROM custom_pad_orders WHERE order_id = ?",
-      order.id,
-    );
-    if (customRows.length > 0) {
-      resolvedItems = customRows.map((c) => ({
-        productName: `Pad Custom ${c.size_label} (In theo ảnh riêng)`,
-        quantity: c.quantity,
-        unitPriceVnd: c.price_vnd,
-        subtotalVnd: c.price_vnd * c.quantity,
-      }));
-    }
-  }
-
   return {
     orderCode: order.order_code,
     channel: order.channel,
@@ -314,6 +288,11 @@ export async function lookupOrderPublic(
     paymentStatus: order.payment_status,
     orderStatus: order.order_status,
     createdAt: order.created_at,
-    items: resolvedItems,
+    items: items.map((i) => ({
+      productName: i.product_name,
+      quantity: i.quantity,
+      unitPriceVnd: i.unit_price_vnd,
+      subtotalVnd: i.subtotal_vnd,
+    })),
   };
 }
