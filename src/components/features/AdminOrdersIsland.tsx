@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Eye, EyeOff, X } from "lucide-react";
 import { formatVnd } from "@/lib/format";
 import type {
   AdminKpis,
@@ -30,6 +31,8 @@ export function AdminOrdersIsland() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [previewOrder, setPreviewOrder] = useState<OrderSummary | null>(null);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -82,6 +85,36 @@ export function AdminOrdersIsland() {
       }
     } finally {
       setUpdatingId(null);
+    }
+  }
+
+  async function handleToggleCustomVisibility(
+    customPadId: string,
+    nextPublic: boolean,
+  ) {
+    setTogglingVisibility(true);
+    try {
+      const res = await fetch("/api/admin/custom-pads", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customPadId, isPublic: nextPublic }),
+      });
+      if (res.ok) {
+        setPreviewOrder((prev) =>
+          prev?.customPadPreview
+            ? {
+                ...prev,
+                customPadPreview: {
+                  ...prev.customPadPreview,
+                  isPublic: nextPublic,
+                },
+              }
+            : prev,
+        );
+        await loadOrders();
+      }
+    } finally {
+      setTogglingVisibility(false);
     }
   }
 
@@ -233,7 +266,21 @@ export function AdminOrdersIsland() {
                         </div>
                       </td>
                       <td className="py-3 px-4 text-xs text-on-surface max-w-xs">
-                        {order.itemsSummary}
+                        <div>{order.itemsSummary}</div>
+                        {order.customPadPreview && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewOrder(order)}
+                            className="mt-1.5 inline-flex items-center gap-2 px-2 py-1 rounded border border-secondary/40 bg-secondary-fixed/30 hover:bg-secondary-fixed/60 text-[11px] font-medium text-primary cursor-pointer"
+                          >
+                            <img
+                              src={order.customPadPreview.imageData}
+                              alt={order.customPadPreview.sizeLabel}
+                              className="w-7 h-5 rounded object-cover border border-outline-variant/40"
+                            />
+                            <span>Xem ảnh in ({order.customPadPreview.sizeCode})</span>
+                          </button>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-medium text-primary whitespace-nowrap">
                         <div>{formatVnd(order.totalVnd)}</div>
@@ -328,6 +375,72 @@ export function AdminOrdersIsland() {
           </div>
         </div>
       </section>
+
+      {previewOrder?.customPadPreview && (
+        <div className="fixed inset-0 z-50 bg-tertiary/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-surface-container-lowest max-w-lg w-full rounded-lg filigree-gold-border shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-outline-variant/30 bg-surface-container-low flex items-center justify-between">
+              <div>
+                <h3 className="font-headline-sm text-base text-primary font-semibold">
+                  File In Pad Custom · {previewOrder.orderCode}
+                </h3>
+                <p className="text-xs text-on-surface-variant">
+                  {previewOrder.customerName} · Kích thước{" "}
+                  <strong>{previewOrder.customPadPreview.sizeLabel}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewOrder(null)}
+                className="p-1 text-outline hover:text-primary cursor-pointer"
+                aria-label="Đóng"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="rounded-lg bg-[#161e19] p-3 border border-outline-variant/40">
+                <img
+                  src={previewOrder.customPadPreview.imageData}
+                  alt={`File in ${previewOrder.orderCode}`}
+                  className="w-full max-h-80 object-contain rounded"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-on-surface-variant">
+                  Hiển thị ở trang cộng đồng:{" "}
+                  <strong className="text-primary">
+                    {previewOrder.customPadPreview.isPublic ? "Đang hiện" : "Đang ẩn"}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  disabled={togglingVisibility}
+                  onClick={() =>
+                    void handleToggleCustomVisibility(
+                      previewOrder.customPadPreview!.id,
+                      !previewOrder.customPadPreview!.isPublic,
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-variant hover:border-primary text-primary font-medium cursor-pointer disabled:opacity-50"
+                >
+                  {previewOrder.customPadPreview.isPublic ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      Ẩn khỏi cộng đồng
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5" />
+                      Hiện lại ở cộng đồng
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

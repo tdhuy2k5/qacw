@@ -66,6 +66,12 @@ export default async function HomePage({
                   Khám Phá Bộ Sưu Tập
                 </Link>
                 <Link
+                  href="/pad-custom"
+                  className="inline-flex items-center justify-center px-6 py-3.5 border border-secondary/70 bg-secondary-fixed/40 hover:bg-secondary-fixed text-on-secondary-fixed rounded text-sm tracking-wider font-medium transition-all duration-300"
+                >
+                  Đặt Pad Custom
+                </Link>
+                <Link
                   href="/tu-van-ai"
                   className="inline-flex items-center justify-center px-6 py-3.5 border border-outline-variant hover:border-primary text-primary rounded text-sm tracking-wider font-medium transition-all duration-300"
                 >

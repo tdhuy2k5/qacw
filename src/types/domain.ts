@@ -139,6 +139,13 @@ export interface OrderSummary {
   note: string;
   createdAt: string;
   updatedAt: string;
+  customPadPreview?: {
+    id: string;
+    sizeCode: CustomPadSizeCode;
+    sizeLabel: string;
+    imageData: string;
+    isPublic: boolean;
+  } | null;
 }
 
 export interface OrderPublicStatus {
@@ -457,4 +464,43 @@ export interface VoucherPreviewResult {
   subtotalVnd: number;
   discountVnd: number;
   finalTotalVnd: number;
+}
+
+export type CustomPadSizeCode = "26x21" | "45x40" | "80x30" | "90x40";
+
+export interface CustomPadSizeOption {
+  code: CustomPadSizeCode;
+  label: string;
+  dimensionsCm: string;
+  priceVnd: number;
+  aspectRatio: string;
+  subtitle: string;
+}
+
+export interface CustomPadConfigItem {
+  id: string;
+  orderCode: string | null;
+  buyerName: string;
+  sizeCode: CustomPadSizeCode;
+  sizeLabel: string;
+  priceVnd: number;
+  quantity: number;
+  imageData: string;
+  sourceConfigId: string | null;
+  copiesCount: number;
+  isPublic: boolean;
+  createdAt: string;
+}
+
+export interface CreateCustomPadOrderInput {
+  sizeCode: CustomPadSizeCode;
+  imageData: string;
+  sourceConfigId?: string | null;
+  customerName: string;
+  customerPhone: string;
+  shippingAddress: string;
+  paymentMethod?: PaymentMethod;
+  note?: string;
+  voucherCode?: string;
+  userId?: string | null;
 }

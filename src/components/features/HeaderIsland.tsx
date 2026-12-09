@@ -10,6 +10,7 @@ import { useSession } from "@/hooks/useSession";
 const PUBLIC_NAV_ITEMS = [
   { label: "Trang chủ", href: "/" },
   { label: "Sản phẩm", href: "/#catalog" },
+  { label: "Pad Custom", href: "/pad-custom" },
   { label: "Tư vấn AI", href: "/tu-van-ai" },
   { label: "Tra cứu đơn", href: "/tra-cuu" },
 ];

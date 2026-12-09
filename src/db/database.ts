@@ -270,6 +270,8 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
       hasOldGuest: number;
       hasDiverseCatalog: number;
       staleDupCnt: number;
+      hasCustomPadTable: number;
+      customPadCnt: number;
     }>(
       `SELECT
         (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email') AS hasUserEmail,
@@ -281,7 +283,9 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         (SELECT COUNT(*) FROM agent_offers) AS aCnt,
         (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'guest_addresses') AS hasOldGuest,
         (SELECT COUNT(*) FROM products WHERE id = 'prod-pad-kanagawa' AND is_active = 1) AS hasDiverseCatalog,
-        (SELECT COUNT(*) FROM products WHERE id IN ('prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid') AND is_active = 1) AS staleDupCnt`,
+        (SELECT COUNT(*) FROM products WHERE id IN ('prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid') AND is_active = 1) AS staleDupCnt,
+        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders') AS hasCustomPadTable,
+        (SELECT COUNT(*) FROM custom_pad_orders) AS customPadCnt`,
     );
     return Boolean(
       row &&
@@ -294,7 +298,9 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         Number(row.vCnt) > 0 &&
         Number(row.aCnt) > 0 &&
         Number(row.hasDiverseCatalog) >= 1 &&
-        Number(row.staleDupCnt) === 0,
+        Number(row.staleDupCnt) === 0 &&
+        Number(row.hasCustomPadTable) >= 1 &&
+        Number(row.customPadCnt) > 0,
     );
   } catch {
     return false;

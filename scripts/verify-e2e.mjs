@@ -489,7 +489,98 @@ async function main() {
     assert.equal(afterNewPhoneAddrs.data.items.length, 4);
     assert.ok(afterNewPhoneAddrs.data.items.some((a) => a.phone === "0988777666"));
 
-    console.log("ALL E2E VERIFICATION CHECKS PASSED (40/40 assertions)");
+    // 11. Custom Pad Feature (2-param configurator, community gallery & copy-config flow)
+    const customPageRes = await fetch(`${BASE}/pad-custom`);
+    assert.equal(customPageRes.status, 200);
+    const customPageHtml = await customPageRes.text();
+    assert.ok(customPageHtml.includes("Đặt Pad Chuột"));
+    assert.ok(customPageHtml.includes("Những Người Đã Đặt"));
+
+    const listCustomRes = await fetch(`${BASE}/api/custom-pads`);
+    assert.equal(listCustomRes.status, 200);
+    const listCustomJson = await listCustomRes.json();
+    assert.ok(listCustomJson.data.items.length >= 8);
+    const targetSeed = listCustomJson.data.items.find((i) => i.id === "cpo-seed-1");
+    assert.ok(targetSeed, "Expected seeded cpo-seed-1 config");
+    const prevCopies = targetSeed.copiesCount;
+
+    // Reject invalid image format
+    const badImgRes = await fetch(`${BASE}/api/custom-pads`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sizeCode: "80x30",
+        imageData: "javascript:alert(1)",
+        customerName: "Test Bad",
+        customerPhone: "0912345678",
+        shippingAddress: "123 Lê Lợi, Hà Nội",
+      }),
+    });
+    assert.equal(badImgRes.status, 400);
+
+    // Order copying existing community config
+    const tinyPngDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const copyOrderRes = await fetch(`${BASE}/api/custom-pads`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: customerCookie,
+      },
+      body: JSON.stringify({
+        sizeCode: "90x40",
+        imageData: tinyPngDataUrl,
+        sourceConfigId: "cpo-seed-1",
+        customerName: "Nguyễn Thị Hoa",
+        customerPhone: "0911222333",
+        shippingAddress: "Số 55 Đường Giải Phóng, Hà Nội",
+        paymentMethod: "COD",
+      }),
+    });
+    assert.equal(copyOrderRes.status, 201);
+    const copyOrderJson = await copyOrderRes.json();
+    assert.equal(copyOrderJson.data.order.totalVnd, 229000);
+    const customOrderCode = copyOrderJson.data.order.orderCode;
+    const createdCustomId = copyOrderJson.data.customConfig.id;
+
+    // Verify lookup works for custom pad order
+    const customLookupRes = await fetch(
+      `${BASE}/api/orders/lookup?orderCode=${encodeURIComponent(customOrderCode)}&phone=2333`,
+    );
+    assert.equal(customLookupRes.status, 200);
+    const customLookupJson = await customLookupRes.json();
+    assert.equal(customLookupJson.data.items.length, 1);
+    assert.ok(customLookupJson.data.items[0].productName.includes("Pad Custom"));
+
+    // Verify source config copiesCount incremented and new config appears in gallery
+    const afterCustomListJson = await (
+      await fetch(`${BASE}/api/custom-pads`)
+    ).json();
+    const updatedSeed = afterCustomListJson.data.items.find((i) => i.id === "cpo-seed-1");
+    assert.equal(updatedSeed.copiesCount, prevCopies + 1);
+    assert.ok(afterCustomListJson.data.items.some((i) => i.id === createdCustomId));
+
+    // Verify admin visibility moderation & RBAC
+    const unauthCustomPatch = await fetch(`${BASE}/api/admin/custom-pads`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: customerCookie },
+      body: JSON.stringify({ customPadId: createdCustomId, isPublic: false }),
+    });
+    assert.equal(unauthCustomPatch.status, 403);
+
+    const adminCustomPatch = await fetch(`${BASE}/api/admin/custom-pads`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookieHeader },
+      body: JSON.stringify({ customPadId: createdCustomId, isPublic: false }),
+    });
+    assert.equal(adminCustomPatch.status, 200);
+
+    const afterHideListJson = await (
+      await fetch(`${BASE}/api/custom-pads`)
+    ).json();
+    assert.ok(!afterHideListJson.data.items.some((i) => i.id === createdCustomId));
+
+    console.log("ALL E2E VERIFICATION CHECKS PASSED (including Custom Pad)");
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 300));

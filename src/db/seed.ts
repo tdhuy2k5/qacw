@@ -804,6 +804,125 @@ async function ensureVouchersSeeded(db: AppDb): Promise<void> {
   );
 }
 
+async function ensureCustomPadsSeeded(db: AppDb): Promise<void> {
+  const countRow = await db.get<{ cnt: number }>(
+    "SELECT COUNT(*) as cnt FROM custom_pad_orders",
+  );
+  if ((countRow?.cnt ?? 0) > 0) return;
+
+  const insertSql = `INSERT OR IGNORE INTO custom_pad_orders (
+    id, order_id, order_code, buyer_name, size_code, size_label,
+    price_vnd, quantity, image_data, source_config_id, copies_count,
+    is_public, created_at
+  ) VALUES (?, NULL, ?, ?, ?, ?, ?, 1, ?, NULL, ?, 1, ?)`;
+
+  const seeds = [
+    {
+      id: "cpo-seed-1",
+      orderCode: "QACW-20261118-7101",
+      buyerName: "Minh Tuấn · Hà Nội",
+      sizeCode: "90x40",
+      sizeLabel: "Gaming Pro XXL 90x40 cm",
+      priceVnd: 229000,
+      imageData: IMG_KANAGAWA,
+      copiesCount: 24,
+      createdAt: "2026-11-18T14:20:00.000Z",
+    },
+    {
+      id: "cpo-seed-2",
+      orderCode: "QACW-20261119-7102",
+      buyerName: "Khánh Linh · TP.HCM",
+      sizeCode: "80x30",
+      sizeLabel: "Deskmat 80x30 cm",
+      priceVnd: 169000,
+      imageData: IMG_VU_TRU,
+      copiesCount: 19,
+      createdAt: "2026-11-19T09:45:00.000Z",
+    },
+    {
+      id: "cpo-seed-3",
+      orderCode: "QACW-20261120-7103",
+      buyerName: "Gia Huy · Đà Nẵng",
+      sizeCode: "45x40",
+      sizeLabel: "Cỡ Trung 45x40 cm",
+      priceVnd: 129000,
+      imageData: IMG_ESPORTS_CARBON,
+      copiesCount: 15,
+      createdAt: "2026-11-20T16:10:00.000Z",
+    },
+    {
+      id: "cpo-seed-4",
+      orderCode: "QACW-20261121-7104",
+      buyerName: "Thảo Nhi · Cần Thơ",
+      sizeCode: "26x21",
+      sizeLabel: "Mini 26x21 cm",
+      priceVnd: 75000,
+      imageData: IMG_CORGI,
+      copiesCount: 12,
+      createdAt: "2026-11-21T11:30:00.000Z",
+    },
+    {
+      id: "cpo-seed-5",
+      orderCode: "QACW-20261122-7105",
+      buyerName: "Đức Anh · Hải Phòng",
+      sizeCode: "80x30",
+      sizeLabel: "Deskmat 80x30 cm",
+      priceVnd: 169000,
+      imageData: IMG_PHIM_TAT,
+      copiesCount: 28,
+      createdAt: "2026-11-22T08:15:00.000Z",
+    },
+    {
+      id: "cpo-seed-6",
+      orderCode: "QACW-20261124-7106",
+      buyerName: "Quốc Bảo · Bình Dương",
+      sizeCode: "90x40",
+      sizeLabel: "Gaming Pro XXL 90x40 cm",
+      priceVnd: 229000,
+      imageData: IMG_MEO,
+      copiesCount: 9,
+      createdAt: "2026-11-24T19:05:00.000Z",
+    },
+    {
+      id: "cpo-seed-7",
+      orderCode: "QACW-20261125-7107",
+      buyerName: "Ngọc Hân · Hà Nội",
+      sizeCode: "45x40",
+      sizeLabel: "Cỡ Trung 45x40 cm",
+      priceVnd: 129000,
+      imageData: IMG_HO,
+      copiesCount: 11,
+      createdAt: "2026-11-25T13:50:00.000Z",
+    },
+    {
+      id: "cpo-seed-8",
+      orderCode: "QACW-20261127-7108",
+      buyerName: "Hoàng Long · TP.HCM",
+      sizeCode: "80x30",
+      sizeLabel: "Deskmat 80x30 cm",
+      priceVnd: 169000,
+      imageData: IMG_NI_FELT,
+      copiesCount: 7,
+      createdAt: "2026-11-27T10:00:00.000Z",
+    },
+  ];
+
+  for (const s of seeds) {
+    await db.run(
+      insertSql,
+      s.id,
+      s.orderCode,
+      s.buyerName,
+      s.sizeCode,
+      s.sizeLabel,
+      s.priceVnd,
+      s.imageData,
+      s.copiesCount,
+      s.createdAt,
+    );
+  }
+}
+
 export async function seedDatabase(db: AppDb): Promise<void> {
   const now = new Date().toISOString();
 
@@ -1049,4 +1168,5 @@ export async function seedDatabase(db: AppDb): Promise<void> {
   await ensureUsersSeeded(db);
   await ensureAgentCommerceSeeded(db);
   await ensureVouchersSeeded(db);
+  await ensureCustomPadsSeeded(db);
 }

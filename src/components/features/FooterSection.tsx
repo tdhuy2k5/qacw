@@ -35,6 +35,11 @@ export function FooterSection() {
                 </Link>
               </li>
               <li>
+                <Link href="/pad-custom" className="hover:text-primary transition-colors">
+                  Đặt Pad Chuột Custom
+                </Link>
+              </li>
+              <li>
                 <Link href="/tra-cuu" className="hover:text-primary transition-colors">
                   Tra Cứu Đơn Hàng
                 </Link>

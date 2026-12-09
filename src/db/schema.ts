@@ -248,4 +248,25 @@ CREATE INDEX IF NOT EXISTS idx_agent_rules_user ON agent_recurring_rules(user_id
 CREATE INDEX IF NOT EXISTS idx_agent_orders_user ON agent_orders(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_agent_logs_user ON agent_decision_logs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_vouchers_status_created ON vouchers(is_used, is_active, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS custom_pad_orders (
+  id TEXT PRIMARY KEY,
+  order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
+  order_code TEXT,
+  buyer_name TEXT NOT NULL,
+  size_code TEXT NOT NULL CHECK (size_code IN ('26x21', '45x40', '80x30', '90x40')),
+  size_label TEXT NOT NULL,
+  price_vnd INTEGER NOT NULL CHECK (price_vnd >= 0),
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  image_data TEXT NOT NULL,
+  source_config_id TEXT,
+  copies_count INTEGER NOT NULL DEFAULT 0 CHECK (copies_count >= 0),
+  is_public INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0, 1)),
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_public_created
+  ON custom_pad_orders(is_public, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_custom_pad_orders_order_id
+  ON custom_pad_orders(order_id);
 `;
