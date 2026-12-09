@@ -499,8 +499,9 @@ async function main() {
     const listCustomRes = await fetch(`${BASE}/api/custom-pads`);
     assert.equal(listCustomRes.status, 200);
     const listCustomJson = await listCustomRes.json();
-    // Must show real placed orders from DB (seeded + created during E2E) and NO fake cpo-seed rows
-    assert.ok(listCustomJson.data.items.length >= 5);
+    // Custom Pad gallery starts clean (only custom_pad_orders) and NO fake cpo-seed rows
+    assert.ok(Array.isArray(listCustomJson.data.items));
+    assert.equal(listCustomJson.data.totalCustomOrdersCount, 0);
     assert.ok(!listCustomJson.data.items.some((i) => i.id.startsWith("cpo-seed-")));
     assert.equal(listCustomJson.data.sizeOptions.length, 4);
     const price90x40 = listCustomJson.data.sizeOptions.find((s) => s.code === "90x40").priceVnd;

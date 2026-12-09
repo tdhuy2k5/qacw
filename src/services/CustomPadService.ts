@@ -3,7 +3,6 @@ import { type AppDb, getDb, withTransaction } from "@/db/database";
 import {
   buildSizeOptionsFromCategoryPrices,
   calculateCustomPadPriceFromTiers,
-  categoryToDimensions,
   MAX_PAD_HEIGHT_CM,
   MAX_PAD_WIDTH_CM,
   MIN_PAD_HEIGHT_CM,
@@ -23,7 +22,6 @@ import type {
   OrderSummary,
   PaymentMethod,
   PaymentStatus,
-  ProductCategory,
 } from "@/types/domain";
 
 const MAX_IMAGE_DATA_LENGTH = 900_000; // ~650KB base64 image limit
@@ -46,22 +44,6 @@ interface CustomPadDbRow {
   created_at: string;
   channel: OrderChannel | null;
   order_status: OrderStatus | null;
-}
-
-interface CatalogOrderItemRow {
-  order_item_id: string;
-  order_id: string;
-  order_code: string;
-  customer_name: string;
-  channel: OrderChannel;
-  order_status: OrderStatus;
-  created_at: string;
-  product_id: string;
-  product_name: string;
-  unit_price_vnd: number;
-  quantity: number;
-  category: ProductCategory;
-  primary_image: string;
 }
 
 async function getCategoryPriceMap(db: AppDb): Promise<Map<string, number>> {
@@ -181,13 +163,12 @@ export async function listPublicPlacedOrdersAndSizes(params?: {
 }): Promise<{
   sizeOptions: CustomPadSizeOption[];
   items: CustomPadConfigItem[];
-  totalOrdersCount: number;
   totalCustomOrdersCount: number;
   totalCopiesCount: number;
 }> {
   const db = await getDb();
 
-  const [sizeOptions, customRows, catalogRows, totalOrderRow] = await Promise.all([
+  const [sizeOptions, customRows] = await Promise.all([
     getCustomPadSizeOptions(db),
     db.all<CustomPadDbRow>(
       `SELECT c.id, c.order_id, c.order_code, c.buyer_name, c.size_code, c.size_label,
@@ -199,28 +180,7 @@ export async function listPublicPlacedOrdersAndSizes(params?: {
          AND (o.id IS NULL OR o.order_status != 'cancelled')
        ORDER BY c.created_at DESC`,
     ),
-    db.all<CatalogOrderItemRow>(
-      `SELECT oi.id AS order_item_id, o.id AS order_id, o.order_code, o.customer_name,
-              o.channel, o.order_status, o.created_at, oi.product_id, oi.product_name,
-              oi.unit_price_vnd, oi.quantity, p.category, p.primary_image
-       FROM order_items oi
-       JOIN orders o ON o.id = oi.order_id
-       JOIN products p ON p.id = oi.product_id
-       WHERE o.order_status != 'cancelled'
-       ORDER BY o.created_at DESC`,
-    ),
-    db.get<{ cnt: number }>(
-      "SELECT COUNT(*) AS cnt FROM orders WHERE order_status != 'cancelled'",
-    ),
   ]);
-
-  const productOrderCount = new Map<string, number>();
-  for (const row of catalogRows) {
-    productOrderCount.set(
-      row.product_id,
-      (productOrderCount.get(row.product_id) ?? 0) + Math.max(1, Number(row.quantity)),
-    );
-  }
 
   const customMapped: CustomPadConfigItem[] = customRows.map((c) => {
     const dims = parseSizeCodeDimensions(c.size_code) ?? { widthCm: 80, heightCm: 30 };
@@ -247,32 +207,7 @@ export async function listPublicPlacedOrdersAndSizes(params?: {
     };
   });
 
-  const catalogMapped: CustomPadConfigItem[] = catalogRows.map((row) => {
-    const dims = categoryToDimensions(row.category);
-    return {
-      id: `oi-${row.order_item_id}`,
-      sourceType: "catalog_order",
-      orderCode: row.order_code,
-      buyerName: row.customer_name,
-      productName: row.product_name,
-      sizeCode: dims.code,
-      widthCm: dims.widthCm,
-      heightCm: dims.heightCm,
-      sizeLabel: dims.label,
-      priceVnd: row.unit_price_vnd,
-      quantity: row.quantity,
-      imageData: row.primary_image,
-      channel: row.channel,
-      orderStatus: row.order_status,
-      sourceConfigId: null,
-      copiesCount: 0,
-      sameConfigCount: productOrderCount.get(row.product_id) ?? 1,
-      isPublic: true,
-      createdAt: row.created_at,
-    };
-  });
-
-  let combined = [...customMapped, ...catalogMapped];
+  let combined = customMapped;
 
   const filterSize = params?.sizeCode?.trim();
   if (filterSize && filterSize !== "all") {
@@ -287,7 +222,6 @@ export async function listPublicPlacedOrdersAndSizes(params?: {
   if (params?.sort === "popular") {
     combined.sort(
       (a, b) =>
-        b.sameConfigCount - a.sameConfigCount ||
         b.copiesCount - a.copiesCount ||
         b.createdAt.localeCompare(a.createdAt),
     );
@@ -304,7 +238,6 @@ export async function listPublicPlacedOrdersAndSizes(params?: {
   return {
     sizeOptions,
     items: combined.slice(0, limit),
-    totalOrdersCount: Number(totalOrderRow?.cnt ?? 0),
     totalCustomOrdersCount: customRows.length,
     totalCopiesCount,
   };

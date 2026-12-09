@@ -12,7 +12,6 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  Users,
   X,
 } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
@@ -102,13 +101,11 @@ function formatShortDate(iso: string): string {
 export function CustomPadStudioIsland({
   sizeOptions,
   initialItems,
-  initialTotalOrders,
   initialTotalCustomOrders,
   initialTotalCopies,
 }: {
   sizeOptions: CustomPadSizeOption[];
   initialItems: CustomPadConfigItem[];
-  initialTotalOrders: number;
   initialTotalCustomOrders: number;
   initialTotalCopies: number;
 }) {
@@ -125,9 +122,8 @@ export function CustomPadStudioIsland({
   const [processingImage, setProcessingImage] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
-  // Real placed orders list state (displayed at top-right)
+  // Real placed custom orders list state (displayed at top-right)
   const [communityItems, setCommunityItems] = useState<CustomPadConfigItem[]>(initialItems);
-  const [totalOrdersCount, setTotalOrdersCount] = useState(initialTotalOrders);
   const [totalCustomOrdersCount, setTotalCustomOrdersCount] = useState(
     initialTotalCustomOrders,
   );
@@ -219,7 +215,6 @@ export function CustomPadStudioIsland({
           data?: {
             sizeOptions: CustomPadSizeOption[];
             items: CustomPadConfigItem[];
-            totalOrdersCount: number;
             totalCustomOrdersCount: number;
             totalCopiesCount: number;
           };
@@ -229,7 +224,6 @@ export function CustomPadStudioIsland({
             setSizes(json.data.sizeOptions);
           }
           setCommunityItems(json.data.items);
-          setTotalOrdersCount(json.data.totalOrdersCount);
           setTotalCustomOrdersCount(json.data.totalCustomOrdersCount);
           setTotalCopiesCount(json.data.totalCopiesCount);
         }
@@ -384,32 +378,27 @@ export function CustomPadStudioIsland({
                 <span className="italic font-normal">Custom Ảnh Riêng</span>
               </h1>
               <p className="font-body-md text-sm text-on-surface-variant font-light leading-relaxed">
-                Nhập <strong>kích thước (cm)</strong> và <strong>upload ảnh bạn muốn</strong> ở bên trái, hoặc chọn nhanh đúng cấu hình từ các đơn hàng thực tế ở bên phải.
+                Nhập <strong>kích thước (cm)</strong> và <strong>upload ảnh bạn muốn</strong> ở bên trái, hoặc chọn nhanh đúng cấu hình từ các đơn Custom thực tế ở bên phải.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 shrink-0">
-              <div className="bg-surface-container-lowest rounded-lg filigree-gold-border px-4 py-3 min-w-[160px]">
+              <div className="bg-surface-container-lowest rounded-lg filigree-gold-border px-4 py-3 min-w-[165px]">
                 <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-outline font-medium">
-                  <Users className="w-3.5 h-3.5 text-secondary" />
-                  Đơn hàng thực tế
-                </div>
-                <div className="font-headline-md text-xl sm:text-2xl text-primary font-semibold mt-0.5">
-                  {totalOrdersCount} đơn
-                </div>
-              </div>
-              <div className="bg-surface-container-lowest rounded-lg filigree-gold-border px-4 py-3 min-w-[160px]">
-                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-outline font-medium">
-                  <Flame className="w-3.5 h-3.5 text-secondary" />
+                  <Sparkles className="w-3.5 h-3.5 text-secondary" />
                   Đơn Custom đã đặt
                 </div>
                 <div className="font-headline-md text-xl sm:text-2xl text-primary font-semibold mt-0.5">
                   {totalCustomOrdersCount} đơn
-                  {totalCopiesCount > 0 ? (
-                    <span className="text-xs font-normal text-outline ml-1">
-                      ({totalCopiesCount} lượt chọn giống)
-                    </span>
-                  ) : null}
+                </div>
+              </div>
+              <div className="bg-surface-container-lowest rounded-lg filigree-gold-border px-4 py-3 min-w-[165px]">
+                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-outline font-medium">
+                  <Flame className="w-3.5 h-3.5 text-secondary" />
+                  Lượt chọn mua giống
+                </div>
+                <div className="font-headline-md text-xl sm:text-2xl text-primary font-semibold mt-0.5">
+                  {totalCopiesCount} lượt
                 </div>
               </div>
             </div>
@@ -691,10 +680,10 @@ export function CustomPadStudioIsland({
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <span className="text-[11px] uppercase tracking-widest text-secondary font-semibold block">
-                    Lịch Sử Đơn Hàng Thực Tế
+                    Lịch Sử Đơn Custom Thực Tế
                   </span>
                   <h2 className="font-headline-md text-2xl text-primary font-normal">
-                    Những Người Đã Đặt &amp; Cấu Hình Của Họ
+                    Những Người Đã Đặt Custom &amp; Cấu Hình
                   </h2>
                 </div>
                 <span className="text-xs text-outline">

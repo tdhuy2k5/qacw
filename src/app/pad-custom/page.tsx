@@ -15,7 +15,6 @@ export default async function CustomPadPage() {
         <CustomPadStudioIsland
           sizeOptions={data.sizeOptions}
           initialItems={data.items}
-          initialTotalOrders={data.totalOrdersCount}
           initialTotalCustomOrders={data.totalCustomOrdersCount}
           initialTotalCopies={data.totalCopiesCount}
         />
