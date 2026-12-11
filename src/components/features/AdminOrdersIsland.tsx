@@ -229,7 +229,7 @@ export function AdminOrdersIsland() {
                           {order.customerName}
                         </div>
                         <div className="text-xs text-on-surface-variant">
-                          {order.customerPhoneMasked}
+                          {order.customerPhoneRaw || order.customerPhoneMasked}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-xs text-on-surface max-w-xs">
