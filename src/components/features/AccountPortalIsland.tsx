@@ -652,12 +652,6 @@ export function AccountPortalIsland() {
               <Package className="w-5 h-5 text-secondary" />
               Đơn Hàng Của Tôi ({orders.length})
             </h2>
-            <Link
-              href="/tra-cuu"
-              className="text-xs text-secondary hover:underline"
-            >
-              Tra cứu bằng mã đơn →
-            </Link>
           </div>
 
           {loadingProfile ? (
@@ -704,12 +698,6 @@ export function AccountPortalIsland() {
                     <span className="text-sm font-semibold text-secondary">
                       {formatVnd(ord.totalVnd)}
                     </span>
-                    <Link
-                      href={`/tra-cuu?orderCode=${encodeURIComponent(ord.orderCode)}`}
-                      className="text-xs text-primary border border-outline-variant/60 hover:border-primary px-3 py-1 rounded bg-surface-container-lowest"
-                    >
-                      Chi tiết
-                    </Link>
                   </div>
                 </div>
               ))}

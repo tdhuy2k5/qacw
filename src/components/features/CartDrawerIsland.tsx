@@ -173,11 +173,11 @@ export function CartDrawerIsland() {
               </p>
               <div className="pt-2 flex gap-2">
                 <Link
-                  href={`/tra-cuu?orderCode=${encodeURIComponent(lastOrder.orderCode)}`}
+                  href="/tai-khoan"
                   onClick={handleClose}
                   className="flex-1 text-center py-2 px-3 rounded bg-primary text-surface-bright text-xs font-medium"
                 >
-                  Tra cứu đơn ngay
+                  Xem đơn hàng của tôi
                 </Link>
                 <button
                   type="button"

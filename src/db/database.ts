@@ -397,8 +397,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
       vCnt: number;
       aCnt: number;
       hasOldGuest: number;
-      hasDiverseCatalog: number;
-      staleDupCnt: number;
+      staleTestOrDupCnt: number;
       hasCustomPadTable: number;
       fakeCustomSeedCnt: number;
       hasStandaloneCustomPads: number;
@@ -412,8 +411,10 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         (SELECT COUNT(*) FROM vouchers) AS vCnt,
         (SELECT COUNT(*) FROM agent_offers) AS aCnt,
         (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'guest_addresses') AS hasOldGuest,
-        (SELECT COUNT(*) FROM products WHERE id = 'prod-pad-kanagawa' AND is_active = 1) AS hasDiverseCatalog,
-        (SELECT COUNT(*) FROM products WHERE id IN ('prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid') AND is_active = 1) AS staleDupCnt,
+        (SELECT COUNT(*) FROM products WHERE id IN (
+          'prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid',
+          'prod-pad-cong-thai-hoc','prod-pad-da-pu-minimal','prod-pad-ni-felt-bac-au','prod-pad-phi-hanh-gia','prod-pad-kanagawa','prod-pad-phim-tat-office','prod-pad-esports-carbon'
+        )) AS staleTestOrDupCnt,
         (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders') AS hasCustomPadTable,
         (SELECT COUNT(*) FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%') AS fakeCustomSeedCnt,
         (SELECT COUNT(*) FROM pragma_table_info('custom_pad_orders') WHERE name = 'request_code') AS hasStandaloneCustomPads`,
@@ -428,8 +429,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
         Number(row.uCnt) > 0 &&
         Number(row.vCnt) > 0 &&
         Number(row.aCnt) > 0 &&
-        Number(row.hasDiverseCatalog) >= 1 &&
-        Number(row.staleDupCnt) === 0 &&
+        Number(row.staleTestOrDupCnt) === 0 &&
         Number(row.hasCustomPadTable) >= 1 &&
         Number(row.fakeCustomSeedCnt) === 0 &&
         Number(row.hasStandaloneCustomPads) >= 1,

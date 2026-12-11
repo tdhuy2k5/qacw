@@ -223,12 +223,12 @@ export function AiChatDrawerIsland() {
                 {msg.createdOrderCode && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/tra-cuu?orderCode=${encodeURIComponent(msg.createdOrderCode)}`}
+                      href="/tai-khoan"
                       onClick={closeAiChat}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-[#131314] hover:bg-white/90 text-[11px] font-medium"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      Tra cứu đơn {msg.createdOrderCode}
+                      Xem đơn {msg.createdOrderCode} tại Tài khoản
                     </Link>
                   </div>
                 )}

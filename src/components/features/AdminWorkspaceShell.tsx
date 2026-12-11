@@ -223,8 +223,8 @@ export function AdminWorkspaceShell({
             <Link href="/#catalog" className="hover:text-secondary-fixed transition-colors">
               Sản Phẩm
             </Link>
-            <Link href="/tra-cuu" className="hover:text-secondary-fixed transition-colors">
-              Tra Cứu Đơn Hàng
+            <Link href="/tai-khoan" className="hover:text-secondary-fixed transition-colors">
+              Tài Khoản
             </Link>
           </nav>
         </div>

@@ -336,10 +336,10 @@ export function ProductOrderPanelIsland({
                   </p>
                   <div className="flex gap-2 pt-1">
                     <Link
-                      href={`/tra-cuu?orderCode=${encodeURIComponent(createdOrder.orderCode)}`}
+                      href="/tai-khoan"
                       className="flex-1 text-center py-2.5 rounded bg-primary text-surface-bright text-xs font-medium"
                     >
-                      Tra cứu đơn ngay
+                      Xem đơn hàng của tôi
                     </Link>
                     <button
                       type="button"

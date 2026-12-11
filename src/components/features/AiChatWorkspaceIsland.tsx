@@ -44,14 +44,14 @@ const PROMPT_STARTERS = [
       "Tôi thích phong cách dễ thương màu hồng pastel hoặc chó corgi để tặng bạn gái, tư vấn giúp tôi vài mẫu kèm giá nhé.",
   },
   {
-    title: "Pad màu xanh biển hoặc họa tiết hổ",
+    title: "Pad màu xanh mát hoặc họa tiết hổ cam",
     prompt:
-      "Tôi muốn tìm pad chuột tông xanh nước biển như Sóng Thần Kanagawa hoặc dòng Pad Hổ/Mèo, tư vấn giúp tôi nhé.",
+      "Tôi muốn tìm pad chuột tông màu xanh mát (Mèo đen) hoặc họa tiết Hổ cam nổi bật, tư vấn giúp tôi nhé.",
   },
   {
-    title: "Pad văn phòng da PU / công thái học",
+    title: "Deskmat 80x30 hoặc Gaming Pro 90x40",
     prompt:
-      "Tôi làm văn phòng hay mỏi cổ tay và thích góc bàn tối giản, có mẫu kê tay hoặc da PU/nỉ felt không?",
+      "Tôi muốn lót cả bàn phím cơ và chuột, tư vấn giúp tôi mẫu Deskmat 80x30 hoặc Gaming Pro 90x40 phù hợp nhé.",
   },
   {
     title: "So sánh giá các shop uy tín",
@@ -491,13 +491,6 @@ export function AiChatWorkspaceIsland() {
                 </span>
               )}
             </button>
-
-            <Link
-              href="/tra-cuu"
-              className="hidden sm:inline-flex text-xs px-3.5 py-1.5 rounded-full border border-white/15 hover:bg-white/8 text-[#E3E3E3] transition-colors"
-            >
-              Tra cứu đơn
-            </Link>
           </div>
         </div>
 
@@ -618,10 +611,10 @@ export function AiChatWorkspaceIsland() {
                             <strong className="text-[#E5C17B]">{formatVnd(msg.agentOrder.totalVnd)}</strong>
                           </div>
                           <Link
-                            href={`/tra-cuu?orderCode=${encodeURIComponent(msg.agentOrder.orderCode)}`}
+                            href="/tai-khoan"
                             className="px-3 py-1 rounded-full bg-white text-[#131314] text-[11px] font-semibold"
                           >
-                            Tra cứu đơn
+                            Xem đơn tại Tài khoản
                           </Link>
                         </div>
                       )}
@@ -629,11 +622,11 @@ export function AiChatWorkspaceIsland() {
                       {msg.createdOrderCode && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <Link
-                            href={`/tra-cuu?orderCode=${encodeURIComponent(msg.createdOrderCode)}`}
+                            href="/tai-khoan"
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#131314] hover:bg-white/90 text-xs font-semibold transition-colors"
                           >
                             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            <span>Tra cứu đơn {msg.createdOrderCode}</span>
+                            <span>Xem đơn {msg.createdOrderCode} tại Tài khoản</span>
                           </Link>
                         </div>
                       )}

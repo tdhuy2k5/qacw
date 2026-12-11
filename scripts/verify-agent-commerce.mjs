@@ -67,12 +67,12 @@ async function main() {
   try {
     await waitForServer();
 
-    // 1. Verify catalog has 15 diversified seeded products across 4 categories
+    // 1. Verify catalog has 8 seeded products across 3 categories
     const catalogRes = await fetch(`${BASE}/api/products`).then((r) => r.json());
     assert.equal(catalogRes.ok, true);
-    assert.equal(catalogRes.data.items.length, 15);
+    assert.equal(catalogRes.data.items.length, 8);
     const cats = new Set(catalogRes.data.items.map((p) => p.category));
-    assert.equal(cats.size, 4);
+    assert.equal(cats.size, 3);
 
     // 2. Verify 10 MCP tools registered (core + compare_offers + credit + voucher)
     const mcpList = await fetch(`${BASE}/api/mcp`, {
