@@ -22,6 +22,7 @@ interface SeedProduct {
   videoTitle: string | null;
   videoUrl: string | null;
   stock: number;
+  isActive?: number;
 }
 
 const IMG_MEO = "/images/products/pad-meo-den.jpg";
@@ -53,10 +54,10 @@ const SEED_PRODUCTS: SeedProduct[] = [
     latinName: "NULLH2O · Nền Xanh · 26x21cm",
     category: "Pad Mini",
     priceVnd: 55000,
-    originalPriceVnd: 70000,
-    weightLabel: "26x21(cm) · Vải bo viền",
+    originalPriceVnd: null,
+    weightLabel: "26x21(cm) · Vải",
     shortDesc:
-      "Pad chuột mèo đen nền xanh, bo viền, chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao. Nhỏ gọn tiện mang theo laptop đi học, làm việc văn phòng hoặc góc setup gọn nhẹ.",
+      "Pad chuột mèo đen nền xanh, bo viền, chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao.",
     primaryImage: IMG_MEO,
     galleryImages: [IMG_MEO],
     specs: [
@@ -89,7 +90,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
         defaultOpen: false,
       },
     ],
-    relatedSlugs: ["pad-ho-cam-nullh2o", "pad-corgi-nullh2o", "pad-meo-den-deskmat-80x30"],
+    relatedSlugs: ["pad-ho-cam-nullh2o", "pad-corgi-nullh2o", "pad-den-nullh2o"],
     hasVideo: 1,
     videoTitle: "Test chống nước & độ bám bàn của Pad Mèo đen NULLH2O 26x21",
     videoUrl: "/videos/products/pad-meo-den.mp4",
@@ -102,10 +103,10 @@ const SEED_PRODUCTS: SeedProduct[] = [
     latinName: "NULLH2O · Hổ Chibi Nền Cam · 26x21cm",
     category: "Pad Mini",
     priceVnd: 55000,
-    originalPriceVnd: 70000,
-    weightLabel: "26x21(cm) · Vải bo viền",
+    originalPriceVnd: null,
+    weightLabel: "26x21(cm) · Vải",
     shortDesc:
-      "Pad chuột hổ chibi nền cam, bo viền, chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao. Tông cam rực rỡ năng động, hoạt hình chibi cá tính, nổi bật góc học tập và làm việc.",
+      "Pad chuột hổ chibi nền cam, bo viền, chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao.",
     primaryImage: IMG_HO,
     galleryImages: [IMG_HO],
     specs: [
@@ -132,7 +133,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
         defaultOpen: true,
       },
     ],
-    relatedSlugs: ["pad-meo-den-nullh2o", "pad-corgi-nullh2o", "pad-ho-cam-deskmat-80x30"],
+    relatedSlugs: ["pad-meo-den-nullh2o", "pad-corgi-nullh2o", "pad-den-nullh2o"],
     hasVideo: 1,
     videoTitle: "Cận cảnh họa tiết Hổ Chibi nền cam NULLH2O",
     videoUrl: null,
@@ -145,10 +146,10 @@ const SEED_PRODUCTS: SeedProduct[] = [
     latinName: "NULLH2O · Corgi Nền Hồng · 26x21cm",
     category: "Pad Mini",
     priceVnd: 55000,
-    originalPriceVnd: 70000,
-    weightLabel: "26x21(cm) · Vải bo viền",
+    originalPriceVnd: null,
+    weightLabel: "26x21(cm) · Vải",
     shortDesc:
-      "Pad chuột chó corgi nền hồng, bo viền, chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao. Tông hồng pastel ngọt ngào đáng yêu, hợp bạn nữ yêu thú cưng hoặc làm quà tặng nhỏ xinh.",
+      "Pad chuột chó corgi nền hồng, bo viền, chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao.",
     primaryImage: IMG_CORGI,
     galleryImages: [IMG_CORGI],
     specs: [
@@ -175,74 +176,21 @@ const SEED_PRODUCTS: SeedProduct[] = [
         defaultOpen: true,
       },
     ],
-    relatedSlugs: ["pad-meo-den-nullh2o", "pad-ho-cam-nullh2o", "pad-corgi-deskmat-80x30"],
+    relatedSlugs: ["pad-meo-den-nullh2o", "pad-ho-cam-nullh2o", "pad-den-nullh2o"],
     hasVideo: 1,
     videoTitle: "Trên tay Pad Corgi nền hồng pastel NULLH2O 26x21cm",
     videoUrl: null,
     stock: 32,
   },
 
-  // === CÁC BẢN CỠ LỚN CHO 3 MẪU CHIBI (KHÔNG TRÙNG CỠ) ===
-  {
-    id: "prod-pad-meo-den-deskmat",
-    slug: "pad-meo-den-deskmat-80x30",
-    name: "Pad Mèo đen Deskmat Lót Bàn Phím 80x30",
-    latinName: "NULLH2O Deskmat · Mèo Đen Nền Xanh · 80x30cm",
-    category: "Pad Deskmat 80x30",
-    priceVnd: 139000,
-    originalPriceVnd: 169000,
-    weightLabel: "80x30(cm) · Lót bàn phím + chuột",
-    shortDesc:
-      "Thảm trải bàn Deskmat Mèo đen nền xanh kích thước lớn 80x30cm phủ trọn bàn phím cơ và chuột. Chống trượt toàn diện mặt bàn, chống nước cà phê, giảm âm gõ phím và bảo vệ mặt bàn gỗ.",
-    primaryImage: IMG_MEO,
-    galleryImages: [IMG_MEO],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O" },
-      { label: "Kích cỡ", value: "80x30(cm) · Deskmat" },
-      { label: "Chất liệu", value: "Vải dệt mật độ cao, đế cao su 3.5mm" },
-      { label: "Phong cách", value: "Setup bàn làm việc gọn gàng, lót bàn phím cơ + chuột, yêu mèo" },
-    ],
-    details: [],
-    faqs: [],
-    relatedSlugs: ["pad-meo-den-gaming-pro-90x40", "pad-ho-cam-deskmat-80x30", "pad-corgi-deskmat-80x30"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 16,
-  },
-  {
-    id: "prod-pad-ho-cam-deskmat",
-    slug: "pad-ho-cam-deskmat-80x30",
-    name: "Pad Hổ cam Deskmat Trải Bàn 80x30",
-    latinName: "NULLH2O Deskmat · Hổ Chibi Cam · 80x30cm",
-    category: "Pad Deskmat 80x30",
-    priceVnd: 149000,
-    originalPriceVnd: 179000,
-    weightLabel: "80x30(cm) · Vải chống nước",
-    shortDesc:
-      "Deskmat Hổ chibi nền cam 80x30cm trải trọn góc làm việc năng động, vừa kê bàn phím cơ vừa di chuột mượt giảm ma sát, bo viền siêu bền, chống trượt chống bẩn.",
-    primaryImage: IMG_HO,
-    galleryImages: [IMG_HO],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O" },
-      { label: "Kích cỡ", value: "80x30(cm)" },
-      { label: "Chất liệu", value: "Vải chống nước, bo viền khâu kín" },
-      { label: "Phong cách", value: "Setup bàn phím cơ rực rỡ nổi bật, cá tính trẻ trung" },
-    ],
-    details: [],
-    faqs: [],
-    relatedSlugs: ["pad-meo-den-deskmat-80x30", "pad-corgi-deskmat-80x30", "pad-ho-cam-nullh2o"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 15,
-  },
+  // === BẢN LƯU TRỮ PHỤC VỤ LỊCH SỬ ĐƠN MẪU (ẨN KHỎI CỬA HÀNG) ===
   {
     id: "prod-pad-corgi-deskmat",
+    isActive: 0,
     slug: "pad-corgi-deskmat-80x30",
     name: "Pad Corgi Hồng Deskmat 80x30",
     latinName: "NULLH2O Deskmat · Corgi Hồng · 80x30cm",
-    category: "Pad Deskmat 80x30",
+    category: "Pad Mini",
     priceVnd: 159000,
     originalPriceVnd: 190000,
     weightLabel: "80x30(cm) · Tông hồng pastel",
@@ -266,10 +214,11 @@ const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: "prod-pad-meo-den-pro",
+    isActive: 0,
     slug: "pad-meo-den-gaming-pro-90x40",
     name: "Pad Mèo đen Gaming Pro XXL 90x40",
     latinName: "NULLH2O Pro · Micro-Weave · 90x40cm",
-    category: "Pad Gaming Pro 90x40",
+    category: "Pad Mini",
     priceVnd: 215000,
     originalPriceVnd: 260000,
     weightLabel: "90x40(cm) · Dày 4.5mm eSports",
@@ -291,33 +240,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
     videoUrl: null,
     stock: 12,
   },
-  {
-    id: "prod-pad-corgi-pro",
-    slug: "pad-corgi-pro-day-5mm-90x40",
-    name: "Pad Corgi Pro Cao Cấp Dày 5mm 90x40",
-    latinName: "NULLH2O Ultra · Corgi Pastel · 90x40cm",
-    category: "Pad Gaming Pro 90x40",
-    priceVnd: 249000,
-    originalPriceVnd: 299000,
-    weightLabel: "90x40(cm) · Dày 5mm siêu êm",
-    shortDesc:
-      "Dòng cao cấp nhất 90x40cm dày 5mm siêu êm của Pad Corgi nền hồng NULLH2O. Vải dệt mật độ cao phủ nano chống nước chống bẩn tuyệt đối, bo viền chìm mượt mà, thích hợp làm quà tặng cao cấp hoặc full desk setup.",
-    primaryImage: IMG_CORGI,
-    galleryImages: [IMG_CORGI],
-    specs: [
-      { label: "Thương hiệu", value: "NULLH2O Ultra" },
-      { label: "Kích cỡ", value: "90x40(cm) · Dày 5mm" },
-      { label: "Chất liệu", value: "Vải nano chống thấm, đệm 5mm cao cấp" },
-      { label: "Phong cách", value: "Cao cấp sang trọng, cực êm tay, họa tiết Corgi hồng đáng yêu" },
-    ],
-    details: [],
-    faqs: [],
-    relatedSlugs: ["pad-meo-den-gaming-pro-90x40", "pad-corgi-deskmat-80x30", "pad-corgi-nullh2o"],
-    hasVideo: 0,
-    videoTitle: null,
-    videoUrl: null,
-    stock: 10,
-  },
+
   {
     id: "prod-pad-den",
     slug: "pad-den-nullh2o",
@@ -639,7 +562,7 @@ export async function seedDatabase(db: AppDb): Promise<void> {
       weight_label, short_desc, primary_image, gallery_json, specs_json,
       details_json, faqs_json, related_slugs_json, has_video, video_title,
       video_url, stock, is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   for (const p of SEED_PRODUCTS) {
@@ -664,6 +587,7 @@ export async function seedDatabase(db: AppDb): Promise<void> {
       p.videoTitle,
       p.videoUrl,
       p.stock,
+      p.isActive ?? 1,
       now,
       now,
     );

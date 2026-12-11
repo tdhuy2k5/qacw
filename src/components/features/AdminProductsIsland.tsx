@@ -317,9 +317,6 @@ export function AdminProductsIsland() {
             className="w-full px-3 py-2 rounded border border-outline-variant/60"
           >
             <option value="Pad Mini">Pad Mini</option>
-            <option value="Pad Cỡ Trung 45x40">Pad Cỡ Trung 45x40</option>
-            <option value="Pad Deskmat 80x30">Pad Deskmat 80x30</option>
-            <option value="Pad Gaming Pro 90x40">Pad Gaming Pro 90x40</option>
           </select>
 
           <div className="grid grid-cols-2 gap-3">

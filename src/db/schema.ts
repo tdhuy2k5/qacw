@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS products (
   slug TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   latin_name TEXT NOT NULL,
-  category TEXT NOT NULL CHECK (category IN ('Pad Mini', 'Pad Cỡ Trung 45x40', 'Pad Deskmat 80x30', 'Pad Gaming Pro 90x40')),
+  category TEXT NOT NULL CHECK (category IN ('Pad Mini')),
   price_vnd INTEGER NOT NULL CHECK (price_vnd >= 0),
   original_price_vnd INTEGER CHECK (original_price_vnd IS NULL OR original_price_vnd >= price_vnd),
   weight_label TEXT NOT NULL,

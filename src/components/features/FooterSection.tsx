@@ -11,7 +11,7 @@ export function FooterSection() {
               NULLH2O Gear
             </h4>
             <p className="font-body-sm text-xs text-on-surface-variant font-light leading-relaxed max-w-sm">
-              Cửa hàng Pad chuột NULLH2O chính hãng — chống trượt, chống nước, bo viền bền đẹp từ bản gọn nhẹ 26x21cm đến Deskmat Gaming 90x40cm.
+              Cửa hàng Pad chuột NULLH2O chính hãng — chất liệu vải bo viền, chống trượt, chống nước, giảm ma sát từ Pad Đen 18×22 cm, Pad Mini 26×21 cm đến Pad Custom 20×20 & 24×20 cm.
             </p>
           </div>
 
@@ -22,22 +22,12 @@ export function FooterSection() {
             <ul className="space-y-2.5 text-xs text-on-surface-variant font-light">
               <li>
                 <Link href="/?category=Pad%20Mini#catalog" className="hover:text-primary transition-colors">
-                  Pad Mini
-                </Link>
-              </li>
-              <li>
-                <Link href="/?category=Pad%20C%E1%BB%A1%20Trung%2045x40#catalog" className="hover:text-primary transition-colors">
-                  Pad Cỡ Trung 45x40
-                </Link>
-              </li>
-              <li>
-                <Link href="/?category=Pad%20Deskmat%2080x30#catalog" className="hover:text-primary transition-colors">
-                  Pad Deskmat 80x30
+                  Pad Mini (18×22 &amp; 26×21 cm)
                 </Link>
               </li>
               <li>
                 <Link href="/pad-custom" className="hover:text-primary transition-colors">
-                  Đặt Pad Chuột Custom
+                  Đặt Pad Chuột Custom (20×20 &amp; 24×20 cm)
                 </Link>
               </li>
             </ul>

@@ -45,11 +45,7 @@ export interface UserSession {
   addresses: UserAddressItem[];
 }
 
-export type ProductCategory =
-  | "Pad Mini"
-  | "Pad Cỡ Trung 45x40"
-  | "Pad Deskmat 80x30"
-  | "Pad Gaming Pro 90x40";
+export type ProductCategory = "Pad Mini";
 
 export type OrderChannel = "Web" | "Zalo" | "AI MCP";
 export type PaymentMethod = "COD" | "BANK_TRANSFER";
@@ -475,6 +471,7 @@ export interface CustomPadQuickSize {
   label: string;
   widthCm: number;
   heightCm: number;
+  priceVnd: number;
 }
 
 export interface CustomPadConfigItem {

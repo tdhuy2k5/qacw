@@ -264,7 +264,7 @@ export function CustomPadStudioIsland({
                 <span className="italic font-normal">Custom Ảnh Riêng</span>
               </h1>
               <p className="font-body-md text-sm text-on-surface-variant font-light leading-relaxed">
-                Chỉ cần chọn kích thước <strong>20×20 cm</strong> hoặc <strong>24×20 cm</strong> và <strong>upload ảnh bạn muốn</strong> ở bên trái, hoặc chọn nhanh cấu hình của những người đã đặt ở bên phải.
+                Chất liệu vải bo viền chống trượt, chống nước, giảm ma sát. Chọn <strong>20×20 cm (55.000 đ)</strong> hoặc <strong>24×20 cm (60.000 đ)</strong> và tải ảnh trực tiếp hoặc gửi kèm link Google Drive để in chất lượng tốt nhất.
               </p>
             </div>
 
@@ -341,7 +341,10 @@ export function CustomPadStudioIsland({
                           active ? "text-surface/80" : "text-on-surface-variant"
                         }`}
                       >
-                        {opt.code === "20x20" ? "Vuông nhỏ gọn" : "Chữ nhật tiêu chuẩn"}
+                        {opt.code === "20x20" ? "Vuông nhỏ gọn" : "Chữ nhật tiêu chuẩn"} ·{" "}
+                        <strong className={active ? "text-secondary-fixed" : "text-primary"}>
+                          {formatVnd(opt.priceVnd)}
+                        </strong>
                       </p>
                     </button>
                   );
@@ -475,7 +478,7 @@ export function CustomPadStudioIsland({
                         : "Nhấn chọn ảnh hoặc kéo thả vào đây"}
                     </p>
                     <p className="text-[11px] text-outline">
-                      PNG, JPG, WEBP · Hoặc chọn mẫu từ lịch sử bên phải
+                      PNG, JPG, WEBP · Có thể dán thêm link Google Drive ảnh gốc ở ghi chú để in nét nhất
                     </p>
                   </div>
                 )}
@@ -491,9 +494,9 @@ export function CustomPadStudioIsland({
             {/* Order Action */}
             <div className="pt-3 border-t border-outline-variant/30 space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-on-surface-variant">Kích thước đã chọn</span>
+                <span className="text-on-surface-variant">Kích thước &amp; giá</span>
                 <span className="font-semibold text-primary">
-                  {selectedSize.label} · Báo giá sau khi duyệt file
+                  {selectedSize.label} · {formatVnd(selectedSize.priceVnd)}
                 </span>
               </div>
 
@@ -620,7 +623,10 @@ export function CustomPadStudioIsland({
                         }`}
                       >
                         <div>
-                          <div className="relative aspect-[16/10] bg-[#18201b] overflow-hidden">
+                          <div
+                            style={{ aspectRatio: `${item.widthCm} / ${item.heightCm}` }}
+                            className="relative w-full max-h-[220px] bg-[#18201b] overflow-hidden"
+                          >
                             <img
                               src={item.imageData}
                               alt={`Pad custom ${item.sizeLabel} - ${item.buyerName}`}
@@ -721,7 +727,7 @@ export function CustomPadStudioIsland({
                   Gửi Yêu Cầu Đặt Pad Custom
                 </h2>
                 <p className="text-xs text-on-surface-variant">
-                  Kích thước {selectedSize.label} · Shop báo giá &amp; xác nhận qua SĐT/Zalo
+                  Kích thước {selectedSize.label} · Giá niêm yết {formatVnd(selectedSize.priceVnd)}
                 </p>
               </div>
               <button
@@ -745,7 +751,7 @@ export function CustomPadStudioIsland({
                     {createdCustomOrder.requestCode}
                   </p>
                   <p className="text-xs text-on-surface-variant leading-relaxed">
-                    Cấu hình <strong>{createdCustomOrder.sizeLabel}</strong> của bạn đã được lưu riêng vào hệ thống và hiển thị ở danh sách bên phải. Nhân viên sẽ liên hệ báo giá chi tiết trước khi tiến hành in.
+                    Cấu hình <strong>{createdCustomOrder.sizeLabel}</strong> ({formatVnd(createdCustomOrder.quotedPriceVnd ?? selectedSize.priceVnd)}) đã được lưu. Nếu muốn gửi file ảnh gốc qua Google Drive để in sắc nét nhất, bạn hãy nhắn kèm qua Zalo cho shop.
                   </p>
                   <div className="flex gap-2 pt-1">
                     <a
@@ -823,7 +829,7 @@ export function CustomPadStudioIsland({
                     rows={2}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="Ghi chú thêm (tùy chọn)..."
+                    placeholder="Link Google Drive ảnh gốc chất lượng cao (khuyên dùng) hoặc ghi chú thêm..."
                     className="w-full px-3 py-2 text-xs rounded border border-outline-variant/60 bg-surface-container-lowest focus:border-primary outline-none"
                   />
 

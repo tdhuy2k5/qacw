@@ -49,9 +49,9 @@ const PROMPT_STARTERS = [
       "Tôi muốn tìm pad chuột tông màu xanh mát (Mèo đen) hoặc họa tiết Hổ cam nổi bật, tư vấn giúp tôi nhé.",
   },
   {
-    title: "Deskmat 80x30 hoặc Gaming Pro 90x40",
+    title: "Pad Đen 18x22 hoặc Pad Custom 20x20 / 24x20",
     prompt:
-      "Tôi muốn lót cả bàn phím cơ và chuột, tư vấn giúp tôi mẫu Deskmat 80x30 hoặc Gaming Pro 90x40 phù hợp nhé.",
+      "Tư vấn giúp tôi mẫu Pad Đen 18x22 giá 15.000đ hoặc đặt Pad Custom kích thước 20x20, 24x20.",
   },
   {
     title: "So sánh giá các shop uy tín",

@@ -10,9 +10,6 @@ import type { ProductSummary } from "@/types/domain";
 const CATEGORIES = [
   { label: "Tất Cả", value: "all" },
   { label: "Pad Mini", value: "Pad Mini" },
-  { label: "Pad Cỡ Trung 45x40", value: "Pad Cỡ Trung 45x40" },
-  { label: "Pad Deskmat 80x30", value: "Pad Deskmat 80x30" },
-  { label: "Pad Gaming Pro 90x40", value: "Pad Gaming Pro 90x40" },
 ];
 
 export function CatalogExplorerIsland({
@@ -182,7 +179,7 @@ export function CatalogExplorerIsland({
                 <div>
                   <Link
                     href={`/san-pham/${product.slug}`}
-                    className="block relative aspect-square w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4"
+                    className="block relative aspect-[26/21] w-full bg-surface-container-low rounded overflow-hidden border border-outline-variant/30 mb-4"
                   >
                     <img
                       alt={product.name}
@@ -201,9 +198,10 @@ export function CatalogExplorerIsland({
                     )}
                   </Link>
                   <Link href={`/san-pham/${product.slug}`} className="block">
-                    <h3 className="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-1">
+                    <h3 className="font-headline-sm text-base text-primary font-normal group-hover:text-secondary transition-colors mb-0.5">
                       {product.name}
                     </h3>
+                    <p className="text-[11px] text-outline">{product.weightLabel}</p>
                   </Link>
                 </div>
 

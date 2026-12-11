@@ -9,28 +9,20 @@ export const dynamic = "force-dynamic";
 
 const CATEGORY_CARDS = [
   {
-    title: "Pad Mini Gọn Nhẹ",
-    categoryValue: "Pad Mini",
-    subtitle: "Từ 15.000 đ — Pad Đen 18x22, Mèo đen, Hổ cam, Corgi 26x21",
+    title: "Pad Mini (18×22 & 26×21 cm)",
+    href: "/?category=Pad%20Mini#catalog",
+    aspectRatio: "26 / 21",
+    subtitle:
+      "Pad Đen 18×22 cm (15.000 đ) & bộ sưu tập Mèo đen, Hổ cam, Corgi 26×21 cm (55.000 đ) — vải mịn bo viền, chống nước, chống trượt.",
     image: "/images/products/pad-meo-den.jpg",
   },
   {
-    title: "Pad Cỡ Trung 45x40",
-    categoryValue: "Pad Cỡ Trung 45x40",
-    subtitle: "Không gian rộng rãi cho văn phòng, thiết kế & gaming FPS",
-    image: "/images/products/pad-ho-cam.jpg",
-  },
-  {
-    title: "Deskmat Trải Bàn 80x30",
-    categoryValue: "Pad Deskmat 80x30",
-    subtitle: "Phủ trọn bàn phím cơ & chuột, chống trượt êm ái góc làm việc",
+    title: "Pad Custom Theo Yêu Cầu (20×20 & 24×20 cm)",
+    href: "/pad-custom",
+    aspectRatio: "24 / 20",
+    subtitle:
+      "In hình theo sở thích: 20×20 cm (55.000 đ) & 24×20 cm (60.000 đ) — hỗ trợ upload ảnh hoặc gửi link Google Drive chất lượng cao.",
     image: "/images/products/pad-corgi.jpg",
-  },
-  {
-    title: "Pad Gaming Pro 90x40",
-    categoryValue: "Pad Gaming Pro 90x40",
-    subtitle: "Dày 4.5–5mm siêu êm, phủ nano chống nước chuẩn eSports",
-    image: "/images/products/pad-meo-den.jpg",
   },
 ];
 
@@ -56,7 +48,7 @@ export default async function HomePage({
                 &amp; Desk Setup
               </h1>
               <p className="font-body-lg text-base lg:text-lg text-on-surface-variant font-light leading-relaxed max-w-xl">
-                Bộ sưu tập Pad Mèo đen, Pad Hổ cam, Pad Corgi thương hiệu NULLH2O — bo viền bền đẹp, chống trượt, chống bẩn cùng nhiều phiên bản kích cỡ &amp; mức giá để so sánh.
+                Bộ sưu tập Pad Mini NULLH2O (18×22 cm &amp; 26×21 cm) cùng dịch vụ Pad Custom theo sở thích (20×20 cm &amp; 24×20 cm) — chất liệu vải bo viền, chống trượt, chống nước, giảm ma sát, độ bền cao.
               </p>
               <div className="pt-2 flex flex-wrap gap-4">
                 <Link
@@ -81,7 +73,7 @@ export default async function HomePage({
             </div>
 
             <div className="lg:col-span-5">
-              <div className="relative w-full aspect-[4/3] sm:aspect-square overflow-hidden rounded border border-outline-variant/40 bg-surface-container-low shadow-sm">
+              <div className="relative w-full aspect-[26/21] overflow-hidden rounded border border-outline-variant/40 bg-surface-container-low shadow-sm">
                 <img
                   alt="Bộ sưu tập Pad chuột NULLH2O Mèo đen, Hổ cam, Corgi"
                   src="/images/products/pad-corgi.jpg"
@@ -93,14 +85,13 @@ export default async function HomePage({
         </section>
 
         <section className="max-w-7xl mx-auto px-6 lg:px-12 py-16 lg:py-24 border-t border-outline-variant/30">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
             {CATEGORY_CARDS.map((card) => (
-              <Link
-                key={card.title}
-                href={`/?category=${encodeURIComponent(card.categoryValue)}#catalog`}
-                className="group block"
-              >
-                <div className="relative aspect-[4/3] w-full overflow-hidden rounded bg-surface-container-low mb-5 border border-outline-variant/30">
+              <Link key={card.title} href={card.href} className="group block">
+                <div
+                  style={{ aspectRatio: card.aspectRatio }}
+                  className="relative w-full overflow-hidden rounded bg-surface-container-low mb-5 border border-outline-variant/30"
+                >
                   <img
                     alt={card.title}
                     src={card.image}

@@ -1,8 +1,8 @@
 import type { CustomPadQuickSize } from "@/types/domain";
 
 export const ALLOWED_CUSTOM_PAD_SIZES: CustomPadQuickSize[] = [
-  { code: "20x20", label: "20×20 cm", widthCm: 20, heightCm: 20 },
-  { code: "24x20", label: "24×20 cm", widthCm: 24, heightCm: 20 },
+  { code: "20x20", label: "20×20 cm", widthCm: 20, heightCm: 20, priceVnd: 55000 },
+  { code: "24x20", label: "24×20 cm", widthCm: 24, heightCm: 20, priceVnd: 60000 },
 ];
 
 export function getAllowedCustomPadSize(input: {

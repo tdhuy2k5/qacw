@@ -228,7 +228,11 @@ async function migrateExistingSchema(
   const productTable = await db.get<{ sql?: string }>(
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'products'",
   );
-  if (productTable?.sql && productTable.sql.includes("Pad Mini 26x21")) {
+  if (
+    productTable?.sql &&
+    (productTable.sql.includes("Pad Mini 26x21") ||
+      productTable.sql.includes("Pad Deskmat 80x30"))
+  ) {
     try {
       await client.execute("PRAGMA foreign_keys = OFF;");
     } catch {
@@ -243,7 +247,7 @@ async function migrateExistingSchema(
           slug TEXT NOT NULL UNIQUE,
           name TEXT NOT NULL,
           latin_name TEXT NOT NULL,
-          category TEXT NOT NULL CHECK (category IN ('Pad Mini', 'Pad Cỡ Trung 45x40', 'Pad Deskmat 80x30', 'Pad Gaming Pro 90x40')),
+          category TEXT NOT NULL CHECK (category IN ('Pad Mini')),
           price_vnd INTEGER NOT NULL CHECK (price_vnd >= 0),
           original_price_vnd INTEGER CHECK (original_price_vnd IS NULL OR original_price_vnd >= price_vnd),
           weight_label TEXT NOT NULL,
@@ -270,7 +274,7 @@ async function migrateExistingSchema(
         )
         SELECT
           id, slug, name, latin_name,
-          CASE WHEN category = 'Pad Mini 26x21' THEN 'Pad Mini' ELSE category END,
+          'Pad Mini',
           price_vnd, original_price_vnd,
           weight_label, short_desc, primary_image, gallery_json, specs_json,
           details_json, faqs_json, related_slugs_json, has_video, video_title,
@@ -490,7 +494,7 @@ async function isSchemaAndSeedReady(db: AppDb): Promise<boolean> {
           'prod-pad-meo-den-office','prod-pad-meo-den-mid','prod-pad-ho-cam-eco','prod-pad-ho-cam-mid','prod-pad-corgi-mid',
           'prod-pad-cong-thai-hoc','prod-pad-da-pu-minimal','prod-pad-ni-felt-bac-au','prod-pad-phi-hanh-gia','prod-pad-kanagawa','prod-pad-phim-tat-office','prod-pad-esports-carbon'
         )) AS staleTestOrDupCnt,
-        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'products' AND sql LIKE '%Pad Mini 26x21%') AS hasOldMiniCategory,
+        (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'products' AND (sql LIKE '%Pad Mini 26x21%' OR sql LIKE '%Pad Deskmat 80x30%')) AS hasOldMiniCategory,
         (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_pad_orders') AS hasCustomPadTable,
         (SELECT COUNT(*) FROM custom_pad_orders WHERE id LIKE 'cpo-seed-%') AS fakeCustomSeedCnt,
         (SELECT COUNT(*) FROM pragma_table_info('custom_pad_orders') WHERE name = 'request_code') AS hasStandaloneCustomPads`,

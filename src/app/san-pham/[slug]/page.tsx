@@ -52,6 +52,7 @@ export default async function ProductDetailPage({
           <ProductGalleryIsland
             productName={product.name}
             images={product.galleryImages.length > 0 ? product.galleryImages : [product.primaryImage]}
+            weightLabel={product.weightLabel}
             videoUrl={product.videoUrl}
             videoTitle={product.videoTitle}
           />

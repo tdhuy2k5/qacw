@@ -8,25 +8,27 @@ interface VideoCard {
   title: string;
   description: string;
   image: string;
+  videoUrl?: string;
   duration: string;
 }
 
 const VIDEOS: VideoCard[] = [
   {
     id: "vid-pad-meo-den",
-    title: "Test đổ nước & độ bám bàn của Pad Mèo đen NULLH2O 26x21cm",
+    title: "Test đổ nước & độ bám bàn của Pad Mèo đen NULLH2O 26×21 cm",
     description:
       "Thử nghiệm chống nước, chống bẩn và bo viền thực tế trên bề mặt vải mịn NULLH2O — lau khô nhanh, đế cao su bám chắc không xê dịch.",
     image: "/images/products/pad-meo-den.jpg",
-    duration: "01:45",
+    videoUrl: "/videos/products/pad-meo-den.mp4",
+    duration: "Video thực tế",
   },
   {
     id: "vid-pad-corgi",
-    title: "So sánh thực tế Pad 26x21cm, Deskmat 80x30cm và Gaming Pro 90x40cm",
+    title: "Trên tay các mẫu Pad Mini 26×21 cm, Pad Đen 18×22 cm & Pad Custom",
     description:
-      "Trên tay các mẫu Pad Hổ cam chibi, Pad Corgi nền hồng pastel và bản Deskmat cỡ lớn giúp chọn đúng kích thước góc làm việc.",
+      "So sánh Pad Mèo đen, Pad Hổ cam, Pad Corgi (26×21 cm — 55.000 đ), Pad Đen (18×22 cm — 15.000 đ) và Pad Custom (20×20 & 24×20 cm).",
     image: "/images/products/pad-corgi.jpg",
-    duration: "02:30",
+    duration: "Giới thiệu",
   },
 ];
 
@@ -44,7 +46,7 @@ export function VideoShowcaseSection() {
             Thước Phim Thực Tế
           </h2>
           <p className="font-body-md text-sm text-on-surface-variant font-light">
-            Hình ảnh & thử nghiệm thực tế độ chống nước, bo viền và kích cỡ các mẫu Pad chuột NULLH2O.
+            Hình ảnh &amp; video thực tế độ chống nước, bo viền và kích cỡ các mẫu Pad chuột NULLH2O.
           </p>
         </div>
 
@@ -96,19 +98,31 @@ export function VideoShowcaseSection() {
               </button>
             </div>
             <div className="p-6 space-y-4">
-              <div className="relative aspect-video rounded overflow-hidden border border-outline-variant/40 bg-primary-container">
-                <img
-                  src={activeVideo.image}
-                  alt={activeVideo.title}
-                  className="w-full h-full object-cover"
+              {activeVideo.videoUrl ? (
+                <video
+                  key={activeVideo.videoUrl}
+                  src={activeVideo.videoUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  poster={activeVideo.image}
+                  className="w-full aspect-video rounded bg-black border border-outline-variant/40"
                 />
-                <div className="absolute inset-0 bg-primary/40 flex flex-col items-center justify-center text-surface-bright p-6 text-center">
-                  <p className="text-xs uppercase tracking-widest text-secondary-fixed mb-2">
-                    Tư Liệu Xưởng Chế Tác ({activeVideo.duration})
-                  </p>
-                  <p className="text-sm max-w-md">{activeVideo.description}</p>
+              ) : (
+                <div className="relative aspect-video rounded overflow-hidden border border-outline-variant/40 bg-primary-container">
+                  <img
+                    src={activeVideo.image}
+                    alt={activeVideo.title}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-primary/45 flex flex-col items-center justify-center text-surface-bright p-6 text-center">
+                    <p className="text-xs uppercase tracking-widest text-secondary-fixed mb-2">
+                      {activeVideo.duration}
+                    </p>
+                    <p className="text-sm max-w-md">{activeVideo.description}</p>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

@@ -67,12 +67,12 @@ async function main() {
   try {
     await waitForServer();
 
-    // 1. Verify catalog has 9 seeded products across 3 categories
+    // 1. Verify catalog has 4 Docs products in Pad Mini category
     const catalogRes = await fetch(`${BASE}/api/products`).then((r) => r.json());
     assert.equal(catalogRes.ok, true);
-    assert.equal(catalogRes.data.items.length, 9);
+    assert.equal(catalogRes.data.items.length, 4);
     const cats = new Set(catalogRes.data.items.map((p) => p.category));
-    assert.equal(cats.size, 3);
+    assert.equal(cats.size, 1);
 
     // 2. Verify 10 MCP tools registered (core + compare_offers + credit + voucher)
     const mcpList = await fetch(`${BASE}/api/mcp`, {
@@ -98,9 +98,9 @@ async function main() {
         slug: "pad-tho-ngoc-gaming-pro-test",
         name: "Pad Thỏ Ngọc Gaming Pro Test",
         latinName: "NULLH2O Ultra Test",
-        category: "Pad Gaming Pro 90x40",
+        category: "Pad Mini",
         priceVnd: 180000,
-        weightLabel: "90x40(cm) · Dày 5mm",
+        weightLabel: "26x21(cm) · Vải",
         shortDesc:
           "Pad chuột gaming Thỏ Ngọc màu trắng tím pastel cực cute cho bàn phím cơ, dày 5mm chống nước và lướt mượt.",
         stock: 20,

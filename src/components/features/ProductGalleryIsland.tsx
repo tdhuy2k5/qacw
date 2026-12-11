@@ -3,14 +3,26 @@
 import { Play } from "lucide-react";
 import { useState } from "react";
 
+function parseAspectRatioFromLabel(weightLabel?: string): string {
+  const m = /(\d{1,3})\s*[x×*]\s*(\d{1,3})/i.exec(weightLabel ?? "");
+  if (m) {
+    const w = Number(m[1]);
+    const h = Number(m[2]);
+    if (w > 0 && h > 0) return `${w} / ${h}`;
+  }
+  return "26 / 21";
+}
+
 export function ProductGalleryIsland({
   productName,
   images,
+  weightLabel,
   videoUrl,
   videoTitle,
 }: {
   productName: string;
   images: string[];
+  weightLabel?: string;
   videoUrl?: string | null;
   videoTitle?: string | null;
 }) {
@@ -19,10 +31,14 @@ export function ProductGalleryIsland({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [showingVideo, setShowingVideo] = useState(false);
   const currentImg = safeImages[selectedIdx] ?? safeImages[0] ?? "";
+  const aspectRatio = parseAspectRatioFromLabel(weightLabel);
 
   return (
     <section className="lg:col-span-6 space-y-4">
-      <div className="aspect-square w-full rounded bg-surface-container-low overflow-hidden border border-outline-variant/30">
+      <div
+        style={{ aspectRatio: showingVideo ? "16 / 9" : aspectRatio }}
+        className="w-full max-h-[540px] rounded bg-surface-container-low overflow-hidden border border-outline-variant/30"
+      >
         {showingVideo && cleanVideoUrl ? (
           <video
             key={cleanVideoUrl}

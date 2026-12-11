@@ -82,6 +82,7 @@ function resolveDimensionsInput(input: CreateCustomPadOrderInput): {
   heightCm: number;
   sizeCode: string;
   sizeLabel: string;
+  priceVnd: number;
 } {
   const matched = getAllowedCustomPadSize({
     sizeCode: input.sizeCode,
@@ -102,6 +103,7 @@ function resolveDimensionsInput(input: CreateCustomPadOrderInput): {
     heightCm: matched.heightCm,
     sizeCode: matched.code,
     sizeLabel: matched.label,
+    priceVnd: matched.priceVnd,
   };
 }
 
@@ -250,7 +252,7 @@ export async function createCustomPadOrder(
         shipping_address, width_cm, height_cm, size_code, size_label,
         image_data, quoted_price_vnd, status, note, source_config_id,
         copies_count, is_public, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'new', ?, ?, 0, 1, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, 0, 1, ?, ?)`,
       customId,
       requestCode,
       input.userId ?? null,
@@ -263,6 +265,7 @@ export async function createCustomPadOrder(
       dims.sizeCode,
       dims.sizeLabel,
       cleanImage,
+      dims.priceVnd,
       note,
       validSourceId,
       now,
@@ -296,7 +299,7 @@ export async function createCustomPadOrder(
       sizeCode: dims.sizeCode,
       sizeLabel: dims.sizeLabel,
       imageData: cleanImage,
-      quotedPriceVnd: null,
+      quotedPriceVnd: dims.priceVnd,
       status: "new",
       sourceConfigId: validSourceId,
       copiesCount: 0,
