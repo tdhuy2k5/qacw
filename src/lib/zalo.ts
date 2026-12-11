@@ -6,7 +6,25 @@ export interface ZaloItemInput {
   priceVnd: number;
 }
 
-export const DEFAULT_ZALO_HOTLINE = "0814644806";
+const FALLBACK_ZALO_HOTLINE = "0814644806";
+
+export const DEFAULT_ZALO_HOTLINE =
+  (process.env.NEXT_PUBLIC_ZALO_HOTLINE ?? FALLBACK_ZALO_HOTLINE).replace(/\D/g, "") ||
+  FALLBACK_ZALO_HOTLINE;
+
+/**
+ * Formats a phone number into dot-separated groups (e.g. 0814.644.806) for display.
+ */
+export function formatHotlineDisplay(raw = DEFAULT_ZALO_HOTLINE): string {
+  const digits = raw.replace(/\D/g, "") || DEFAULT_ZALO_HOTLINE;
+  if (digits.length === 10) {
+    return `${digits.slice(0, 4)}.${digits.slice(4, 7)}.${digits.slice(7)}`;
+  }
+  if (digits.length === 11) {
+    return `${digits.slice(0, 4)}.${digits.slice(4, 7)}.${digits.slice(7)}`;
+  }
+  return digits;
+}
 
 export function buildZaloConsultationUrl(
   items: ZaloItemInput[],

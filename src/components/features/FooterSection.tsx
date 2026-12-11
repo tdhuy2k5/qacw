@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DEFAULT_ZALO_HOTLINE, formatHotlineDisplay } from "@/lib/zalo";
 
 export function FooterSection() {
   return (
@@ -47,9 +48,19 @@ export function FooterSection() {
               Liên Hệ
             </h4>
             <div className="space-y-2 text-xs text-on-surface-variant font-light leading-relaxed">
-              <p>Hà Nội: 88 Phố Thái Hà, Q. Đống Đa</p>
-              <p>Đà Nẵng: 124 Đường Bạch Đằng, Q. Hải Châu</p>
-              <p className="pt-1 text-primary font-medium">Hotline: 0814.644.806</p>
+              <p>Trường ĐH Công nghệ Thông tin – ĐHQG-HCM (UIT)</p>
+              <p>Khu đô thị ĐHQG-HCM, Khu phố 9, P. Linh Xuân, TP. Hồ Chí Minh</p>
+              <p className="pt-1 text-primary font-medium">
+                Hotline / Zalo:{" "}
+                <a
+                  href={`https://zalo.me/${DEFAULT_ZALO_HOTLINE}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline"
+                >
+                  {formatHotlineDisplay(DEFAULT_ZALO_HOTLINE)}
+                </a>
+              </p>
             </div>
           </div>
         </div>
