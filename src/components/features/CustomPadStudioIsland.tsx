@@ -26,12 +26,12 @@ import {
   getAllowedCustomPadSize,
 } from "@/lib/custom-pad-sizes";
 import { formatVnd } from "@/lib/format";
+import { DEFAULT_ZALO_HOTLINE } from "@/lib/zalo";
 import type { CustomPadConfigItem } from "@/types/domain";
 
 const MAX_RAW_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
 const INITIAL_VISIBLE_ORDERS = 6;
-const ZALO_HOTLINE = "0988686868";
 
 async function compressImageToDataUrl(file: File): Promise<string> {
   if (!ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) {
@@ -94,7 +94,7 @@ function buildCustomZaloUrl(label: string, requestCode?: string, note?: string):
     `- Kích thước: ${label}`,
     note && note.trim() ? `- Ghi chú: ${note.trim()}` : "",
   ].filter(Boolean);
-  return `https://zalo.me/${ZALO_HOTLINE}?text=${encodeURIComponent(lines.join("\n"))}`;
+  return `https://zalo.me/${DEFAULT_ZALO_HOTLINE}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 export function CustomPadStudioIsland({

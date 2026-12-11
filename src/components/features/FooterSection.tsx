@@ -49,7 +49,7 @@ export function FooterSection() {
             <div className="space-y-2 text-xs text-on-surface-variant font-light leading-relaxed">
               <p>Hà Nội: 88 Phố Thái Hà, Q. Đống Đa</p>
               <p>Đà Nẵng: 124 Đường Bạch Đằng, Q. Hải Châu</p>
-              <p className="pt-1 text-primary font-medium">Hotline: 0988.686.868</p>
+              <p className="pt-1 text-primary font-medium">Hotline: 0814.644.806</p>
             </div>
           </div>
         </div>

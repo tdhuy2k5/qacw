@@ -6,7 +6,7 @@ export interface ZaloItemInput {
   priceVnd: number;
 }
 
-const DEFAULT_ZALO_HOTLINE = "0988686868";
+export const DEFAULT_ZALO_HOTLINE = "0814644806";
 
 export function buildZaloConsultationUrl(
   items: ZaloItemInput[],
