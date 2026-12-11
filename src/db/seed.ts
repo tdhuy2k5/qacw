@@ -27,6 +27,7 @@ interface SeedProduct {
 const IMG_MEO = "/images/products/pad-meo-den.jpg";
 const IMG_HO = "/images/products/pad-ho-cam.jpg";
 const IMG_CORGI = "/images/products/pad-corgi.jpg";
+const IMG_DEN = "/images/products/pad-den.png";
 
 export const REMOVED_TEST_AND_LEGACY_PRODUCT_IDS = [
   "prod-pad-meo-den-office",
@@ -91,7 +92,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
     relatedSlugs: ["pad-ho-cam-nullh2o", "pad-corgi-nullh2o", "pad-meo-den-deskmat-80x30"],
     hasVideo: 1,
     videoTitle: "Test chống nước & độ bám bàn của Pad Mèo đen NULLH2O 26x21",
-    videoUrl: null,
+    videoUrl: "/videos/products/pad-meo-den.mp4",
     stock: 35,
   },
   {
@@ -316,6 +317,40 @@ const SEED_PRODUCTS: SeedProduct[] = [
     videoTitle: null,
     videoUrl: null,
     stock: 10,
+  },
+  {
+    id: "prod-pad-den",
+    slug: "pad-den-nullh2o",
+    name: "Pad Đen",
+    latinName: "NULLH2O · Đen Trơn · 18x22cm",
+    category: "Pad Mini 26x21",
+    priceVnd: 15000,
+    originalPriceVnd: null,
+    weightLabel: "18x22(cm) · Vải",
+    shortDesc:
+      "Pad đen, chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao.",
+    primaryImage: IMG_DEN,
+    galleryImages: [IMG_DEN],
+    specs: [
+      { label: "Thương hiệu", value: "NULLH2O" },
+      { label: "Kích cỡ", value: "18x22(cm)" },
+      { label: "Chất liệu", value: "Vải" },
+      { label: "Tính năng", value: "Chống trượt, chống nước, chống bẩn, giảm ma sát, độ bền cao" },
+    ],
+    details: [
+      {
+        title: "Thông tin Pad Đen NULLH2O 18x22cm",
+        content:
+          "Pad chuột mini màu đen tối giản kích cỡ 18x22(cm), chất liệu vải mịn giảm ma sát, đế chống trượt, chống nước và chống bẩn, độ bền cao.",
+        defaultOpen: true,
+      },
+    ],
+    faqs: [],
+    relatedSlugs: ["pad-meo-den-nullh2o", "pad-ho-cam-nullh2o", "pad-corgi-nullh2o"],
+    hasVideo: 0,
+    videoTitle: null,
+    videoUrl: null,
+    stock: 50,
   },
 ];
 

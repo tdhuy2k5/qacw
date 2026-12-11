@@ -51,7 +51,9 @@ export default async function ProductDetailPage({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <ProductGalleryIsland
             productName={product.name}
-            images={product.galleryImages}
+            images={product.galleryImages.length > 0 ? product.galleryImages : [product.primaryImage]}
+            videoUrl={product.videoUrl}
+            videoTitle={product.videoTitle}
           />
           <ProductOrderPanelIsland product={product} />
         </div>

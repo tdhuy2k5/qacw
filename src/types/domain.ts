@@ -191,6 +191,8 @@ export interface UpsertProductInput {
   primaryImage?: string;
   stock: number;
   hasVideo: boolean;
+  videoTitle?: string | null;
+  videoUrl?: string | null;
   isActive: boolean;
 }
 

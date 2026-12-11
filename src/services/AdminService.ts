@@ -497,20 +497,51 @@ export async function upsertAdminProduct(
   const db = await getDb();
   const now = new Date().toISOString();
   const existing = input.id
-    ? await db.get<{ id: string; primary_image: string }>(
-        "SELECT id, primary_image FROM products WHERE id = ?",
+    ? await db.get<{
+        id: string;
+        primary_image: string;
+        gallery_json: string;
+        video_title: string | null;
+        video_url: string | null;
+      }>(
+        "SELECT id, primary_image, gallery_json, video_title, video_url FROM products WHERE id = ?",
         input.id,
       )
     : undefined;
 
+  const sanitizeMediaInput = (raw: string | null | undefined, label: string): string | null => {
+    const trimmed = raw?.trim() ?? "";
+    if (!trimmed) return null;
+    if (/^javascript:/i.test(trimmed)) {
+      throw new ServiceError("VALIDATION_ERROR", `${label} không hợp lệ.`, 400);
+    }
+    return trimmed;
+  };
+
+  const nextVideoTitle =
+    input.videoTitle !== undefined
+      ? input.videoTitle?.trim() || null
+      : (existing?.video_title ?? null);
+  const nextVideoUrl =
+    input.videoUrl !== undefined
+      ? sanitizeMediaInput(input.videoUrl, "Đường dẫn video")
+      : (existing?.video_url ?? null);
+  const nextPrimaryImageInput = sanitizeMediaInput(input.primaryImage, "Đường dẫn ảnh");
+
   let targetId = existing?.id;
 
   if (existing) {
+    const nextImage = nextPrimaryImageInput || existing.primary_image;
+    let nextGalleryJson = existing.gallery_json;
+    if (nextPrimaryImageInput && nextPrimaryImageInput !== existing.primary_image) {
+      nextGalleryJson = JSON.stringify([nextImage]);
+    }
     await db.run(
       `UPDATE products SET
         slug = ?, name = ?, latin_name = ?, category = ?, price_vnd = ?,
         original_price_vnd = ?, weight_label = ?, short_desc = ?,
-        primary_image = ?, stock = ?, has_video = ?, is_active = ?, updated_at = ?
+        primary_image = ?, gallery_json = ?, stock = ?, has_video = ?,
+        video_title = ?, video_url = ?, is_active = ?, updated_at = ?
        WHERE id = ?`,
       slug,
       name,
@@ -520,9 +551,12 @@ export async function upsertAdminProduct(
       originalPriceVnd,
       input.weightLabel?.trim() || "26x21(cm)",
       input.shortDesc?.trim() || "",
-      input.primaryImage?.trim() || existing.primary_image,
+      nextImage,
+      nextGalleryJson,
       stock,
-      input.hasVideo ? 1 : 0,
+      input.hasVideo || Boolean(nextVideoUrl) ? 1 : 0,
+      nextVideoTitle,
+      nextVideoUrl,
       input.isActive ? 1 : 0,
       now,
       existing.id,
@@ -530,7 +564,7 @@ export async function upsertAdminProduct(
   } else {
     targetId = `prod-${crypto.randomUUID().slice(0, 8)}`;
     const defaultImg =
-      input.primaryImage?.trim() || "/images/products/pad-meo-den.jpg";
+      nextPrimaryImageInput || "/images/products/pad-meo-den.jpg";
 
     await db.run(
       `INSERT INTO products (
@@ -538,7 +572,7 @@ export async function upsertAdminProduct(
         weight_label, short_desc, primary_image, gallery_json, specs_json,
         details_json, faqs_json, related_slugs_json, has_video, video_title,
         video_url, stock, is_active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', '[]', '[]', ?, NULL, NULL, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', '[]', '[]', ?, ?, ?, ?, ?, ?, ?)`,
       targetId,
       slug,
       name,
@@ -550,7 +584,9 @@ export async function upsertAdminProduct(
       input.shortDesc?.trim() || "",
       defaultImg,
       JSON.stringify([defaultImg]),
-      input.hasVideo ? 1 : 0,
+      input.hasVideo || Boolean(nextVideoUrl) ? 1 : 0,
+      nextVideoTitle,
+      nextVideoUrl,
       stock,
       input.isActive ? 1 : 0,
       now,

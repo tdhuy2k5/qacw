@@ -1,8 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ImagePlus, Upload, Video } from "lucide-react";
 import { formatVnd } from "@/lib/format";
+import { compressImageToDataUrl } from "@/lib/image-upload";
 import type { ProductCategory, ProductSummary } from "@/types/domain";
+
+const MAX_INLINE_VIDEO_BYTES = 2.5 * 1024 * 1024;
 
 const EMPTY_FORM = {
   id: "",
@@ -14,8 +18,11 @@ const EMPTY_FORM = {
   originalPriceVnd: 70000,
   weightLabel: "26x21(cm) · Vải",
   shortDesc: "",
+  primaryImage: "",
   stock: 20,
   hasVideo: false,
+  videoTitle: "",
+  videoUrl: "",
   isActive: true,
 };
 
@@ -24,7 +31,10 @@ export function AdminProductsIsland() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const imageFileRef = useRef<HTMLInputElement | null>(null);
+  const videoFileRef = useRef<HTMLInputElement | null>(null);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -58,6 +68,9 @@ export function AdminProductsIsland() {
           ...form,
           id: form.id || undefined,
           originalPriceVnd: form.originalPriceVnd || null,
+          primaryImage: form.primaryImage.trim() || undefined,
+          videoTitle: form.videoTitle.trim() || null,
+          videoUrl: form.videoUrl.trim() || null,
         }),
       });
       const json = (await res.json()) as {
@@ -107,6 +120,59 @@ export function AdminProductsIsland() {
         : `Sản phẩm đã có đơn hàng nên chuyển sang ngừng bán và đã gỡ ${json.data?.removedEmbeddingRows ?? 0} embedding khỏi RAG DB.`,
     );
     await loadProducts();
+  }
+
+  async function handleImageUpload(file: File | null | undefined) {
+    if (!file) return;
+    setFeedback(null);
+    setUploadingMedia(true);
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setForm((prev) => ({ ...prev, primaryImage: dataUrl }));
+    } catch (err) {
+      setFeedback(
+        err instanceof Error ? err.message : "Không thể xử lý file ảnh đã chọn.",
+      );
+    } finally {
+      setUploadingMedia(false);
+      if (imageFileRef.current) imageFileRef.current.value = "";
+    }
+  }
+
+  async function handleVideoUpload(file: File | null | undefined) {
+    if (!file) return;
+    setFeedback(null);
+    if (!["video/mp4", "video/webm", "video/quicktime"].includes(file.type.toLowerCase())) {
+      setFeedback("Chỉ hỗ trợ video MP4, WEBM hoặc MOV.");
+      return;
+    }
+    if (file.size > MAX_INLINE_VIDEO_BYTES) {
+      setFeedback(
+        "Video vượt quá 2.5MB để lưu trực tiếp DB. Hãy tải video lên CDN/Vercel public/videos và dán URL vào ô bên dưới.",
+      );
+      return;
+    }
+    setUploadingMedia(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Không thể đọc file video."));
+        reader.readAsDataURL(file);
+      });
+      setForm((prev) => ({
+        ...prev,
+        hasVideo: true,
+        videoUrl: dataUrl,
+      }));
+    } catch (err) {
+      setFeedback(
+        err instanceof Error ? err.message : "Không thể xử lý file video.",
+      );
+    } finally {
+      setUploadingMedia(false);
+      if (videoFileRef.current) videoFileRef.current.value = "";
+    }
   }
 
   return (
@@ -181,8 +247,11 @@ export function AdminProductsIsland() {
                             originalPriceVnd: p.originalPriceVnd ?? 0,
                             weightLabel: p.weightLabel,
                             shortDesc: p.shortDesc,
+                            primaryImage: p.primaryImage,
                             stock: p.stock,
                             hasVideo: p.hasVideo,
+                            videoTitle: p.videoTitle ?? "",
+                            videoUrl: p.videoUrl ?? "",
                             isActive: p.isActive,
                           })
                         }
@@ -293,6 +362,53 @@ export function AdminProductsIsland() {
             className="w-full px-3 py-2 rounded border border-outline-variant/60"
           />
 
+          <div className="space-y-2 p-3 rounded border border-outline-variant/50 bg-surface-container-low/50">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-primary flex items-center gap-1.5">
+                <ImagePlus className="w-3.5 h-3.5 text-secondary" />
+                Ảnh sản phẩm
+              </span>
+              <button
+                type="button"
+                disabled={uploadingMedia}
+                onClick={() => imageFileRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-primary/40 text-primary hover:bg-primary/5 cursor-pointer disabled:opacity-50"
+              >
+                <Upload className="w-3 h-3" />
+                Tải ảnh lên
+              </button>
+              <input
+                ref={imageFileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => void handleImageUpload(e.target.files?.[0])}
+              />
+            </div>
+            <input
+              value={form.primaryImage}
+              onChange={(e) => setForm({ ...form, primaryImage: e.target.value })}
+              placeholder="Đường dẫn ảnh (/images/products/...) hoặc URL https://"
+              className="w-full px-3 py-1.5 rounded border border-outline-variant/60 bg-surface-container-lowest font-mono"
+            />
+            {form.primaryImage && (
+              <div className="flex items-center gap-3 pt-1">
+                <img
+                  src={form.primaryImage}
+                  alt="Xem trước ảnh sản phẩm"
+                  className="w-14 h-14 rounded object-cover border border-outline-variant/50 bg-surface-container"
+                />
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, primaryImage: "" })}
+                  className="text-[11px] text-error hover:underline cursor-pointer"
+                >
+                  Xóa ảnh đang chọn
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center gap-6">
             <label className="flex items-center gap-2">
               <input
@@ -311,6 +427,63 @@ export function AdminProductsIsland() {
               Đang mở bán (tạo Embedding)
             </label>
           </div>
+
+          {(form.hasVideo || form.videoUrl) && (
+            <div className="space-y-2 p-3 rounded border border-outline-variant/50 bg-surface-container-low/50">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-primary flex items-center gap-1.5">
+                  <Video className="w-3.5 h-3.5 text-secondary" />
+                  Video thực tế
+                </span>
+                <button
+                  type="button"
+                  disabled={uploadingMedia}
+                  onClick={() => videoFileRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-primary/40 text-primary hover:bg-primary/5 cursor-pointer disabled:opacity-50"
+                >
+                  <Upload className="w-3 h-3" />
+                  Upload MP4 (≤2.5MB)
+                </button>
+                <input
+                  ref={videoFileRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime"
+                  className="hidden"
+                  onChange={(e) => void handleVideoUpload(e.target.files?.[0])}
+                />
+              </div>
+              <input
+                value={form.videoTitle}
+                onChange={(e) => setForm({ ...form, videoTitle: e.target.value })}
+                placeholder="Tiêu đề video (vd: Test chống nước Pad Mèo đen)"
+                className="w-full px-3 py-1.5 rounded border border-outline-variant/60 bg-surface-container-lowest"
+              />
+              <input
+                value={form.videoUrl}
+                onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
+                placeholder="Đường dẫn video (/videos/products/...mp4) hoặc link MP4 https://"
+                className="w-full px-3 py-1.5 rounded border border-outline-variant/60 bg-surface-container-lowest font-mono"
+              />
+              {form.videoUrl && (
+                <div className="space-y-1 pt-1">
+                  <video
+                    src={form.videoUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full max-h-40 rounded bg-black border border-outline-variant/50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, videoUrl: "", videoTitle: "" })}
+                    className="text-[11px] text-error hover:underline cursor-pointer"
+                  >
+                    Gỡ video
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <button
