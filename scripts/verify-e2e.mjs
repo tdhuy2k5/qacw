@@ -73,7 +73,7 @@ async function main() {
     }
 
     // 2. Public Catalog & Inspection APIs
-    const prodRes = await fetch(`${BASE}/api/products?category=${encodeURIComponent("Pad Mini 26x21")}`);
+    const prodRes = await fetch(`${BASE}/api/products?category=${encodeURIComponent("Pad Mini")}`);
     assert.equal(prodRes.status, 200);
     const prodJson = await prodRes.json();
     assert.equal(prodJson.ok, true);
@@ -248,7 +248,7 @@ async function main() {
         slug: "pad-soi-bac-test-rag",
         name: "Pad Sói Bạc Test RAG",
         latinName: "NULLH2O Test",
-        category: "Pad Mini 26x21",
+        category: "Pad Mini",
         priceVnd: 75000,
         weightLabel: "26x21(cm)",
         shortDesc: "Pad chuột tốc độ cao màu xám bạc tối giản chống trượt và chống nước",

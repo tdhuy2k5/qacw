@@ -13,7 +13,7 @@ const EMPTY_FORM = {
   slug: "",
   name: "",
   latinName: "",
-  category: "Pad Mini 26x21" as ProductCategory,
+  category: "Pad Mini" as ProductCategory,
   priceVnd: 55000,
   originalPriceVnd: 70000,
   weightLabel: "26x21(cm) · Vải",
@@ -316,7 +316,7 @@ export function AdminProductsIsland() {
             }
             className="w-full px-3 py-2 rounded border border-outline-variant/60"
           >
-            <option value="Pad Mini 26x21">Pad Mini 26x21</option>
+            <option value="Pad Mini">Pad Mini</option>
             <option value="Pad Cỡ Trung 45x40">Pad Cỡ Trung 45x40</option>
             <option value="Pad Deskmat 80x30">Pad Deskmat 80x30</option>
             <option value="Pad Gaming Pro 90x40">Pad Gaming Pro 90x40</option>

@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 
 const CATEGORY_CARDS = [
   {
-    title: "Pad Mini Gọn Nhẹ 26x21",
-    categoryValue: "Pad Mini 26x21",
-    subtitle: "Mẫu gốc NULLH2O 55.000 đ — Mèo đen, Hổ cam, Corgi chống nước",
+    title: "Pad Mini Gọn Nhẹ",
+    categoryValue: "Pad Mini",
+    subtitle: "Từ 15.000 đ — Pad Đen 18x22, Mèo đen, Hổ cam, Corgi 26x21",
     image: "/images/products/pad-meo-den.jpg",
   },
   {

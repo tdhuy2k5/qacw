@@ -9,7 +9,7 @@ import type { ProductSummary } from "@/types/domain";
 
 const CATEGORIES = [
   { label: "Tất Cả", value: "all" },
-  { label: "Pad Mini 26x21", value: "Pad Mini 26x21" },
+  { label: "Pad Mini", value: "Pad Mini" },
   { label: "Pad Cỡ Trung 45x40", value: "Pad Cỡ Trung 45x40" },
   { label: "Pad Deskmat 80x30", value: "Pad Deskmat 80x30" },
   { label: "Pad Gaming Pro 90x40", value: "Pad Gaming Pro 90x40" },

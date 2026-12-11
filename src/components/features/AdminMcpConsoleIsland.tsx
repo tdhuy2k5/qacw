@@ -15,7 +15,7 @@ export function AdminMcpConsoleIsland() {
         method: "tools/call",
         params: {
           name: "list_products",
-          arguments: { category: "Pad Mini 26x21" },
+          arguments: { category: "Pad Mini" },
         },
       },
       null,

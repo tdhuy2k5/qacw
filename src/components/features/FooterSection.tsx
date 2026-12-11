@@ -20,8 +20,8 @@ export function FooterSection() {
             </h4>
             <ul className="space-y-2.5 text-xs text-on-surface-variant font-light">
               <li>
-                <Link href="/?category=Pad%20Mini%2026x21#catalog" className="hover:text-primary transition-colors">
-                  Pad Mini 26x21
+                <Link href="/?category=Pad%20Mini#catalog" className="hover:text-primary transition-colors">
+                  Pad Mini
                 </Link>
               </li>
               <li>

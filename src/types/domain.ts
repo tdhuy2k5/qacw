@@ -46,7 +46,7 @@ export interface UserSession {
 }
 
 export type ProductCategory =
-  | "Pad Mini 26x21"
+  | "Pad Mini"
   | "Pad Cỡ Trung 45x40"
   | "Pad Deskmat 80x30"
   | "Pad Gaming Pro 90x40";

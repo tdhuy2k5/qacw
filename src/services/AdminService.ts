@@ -37,7 +37,7 @@ export const MCP_TOOLS_CATALOG = [
         query: { type: "string", description: "Từ khóa tìm kiếm tên hoặc mô tả" },
         category: {
           type: "string",
-          enum: ["Pad Mini 26x21", "Pad Cỡ Trung 45x40", "Pad Deskmat 80x30", "Pad Gaming Pro 90x40"],
+          enum: ["Pad Mini", "Pad Cỡ Trung 45x40", "Pad Deskmat 80x30", "Pad Gaming Pro 90x40"],
         },
         videoOnly: { type: "boolean" },
       },
