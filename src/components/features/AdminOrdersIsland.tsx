@@ -263,7 +263,12 @@ export function AdminOrdersIsland() {
                       </td>
                       <td className="py-3 px-4">
                         <select
-                          disabled={updatingId === order.id}
+                          disabled={updatingId === order.id || order.orderStatus === "cancelled"}
+                          title={
+                            order.orderStatus === "cancelled"
+                              ? "Đơn đã hủy không thể chuyển lại trạng thái"
+                              : undefined
+                          }
                           value={order.orderStatus}
                           onChange={(e) =>
                             void handleStatusChange(
@@ -272,7 +277,7 @@ export function AdminOrdersIsland() {
                               order.paymentStatus,
                             )
                           }
-                          className="text-xs rounded border border-outline-variant/60 bg-surface-container-lowest px-2 py-1"
+                          className="text-xs rounded border border-outline-variant/60 bg-surface-container-lowest px-2 py-1 disabled:opacity-60"
                         >
                           <option value="new">Mới tiếp nhận</option>
                           <option value="confirmed">Đã xác nhận</option>

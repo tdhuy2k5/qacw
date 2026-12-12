@@ -139,12 +139,9 @@ export function AccountPortalIsland() {
         updated.refundedVnd && updated.refundedVnd > 0
           ? ` Đã hoàn ${formatVnd(updated.refundedVnd)} vào Ví Credit.`
           : "";
-      const voucherNote = updated.voucherCode
-        ? ` Mã voucher ${updated.voucherCode} đã được mở lại.`
-        : "";
       setOrderFeedback({
         type: "success",
-        text: `Đã hủy đơn ${updated.orderCode}.${refundNote}${voucherNote}`,
+        text: `Đã hủy đơn ${updated.orderCode}.${refundNote}`,
       });
     } catch {
       setOrderFeedback({

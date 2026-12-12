@@ -49,6 +49,7 @@ export function AiOrderDraftCard({
   );
   const [note, setNote] = useState(draft.note);
   const [appliedVoucher, setAppliedVoucher] = useState<VoucherPreviewResult | null>(null);
+  const [voucherCleared, setVoucherCleared] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const voucherRef = useRef<VoucherCodeInputHandle>(null);
@@ -80,7 +81,11 @@ export function AiOrderDraftCard({
     );
   }
 
-  const activeDiscount = appliedVoucher?.discountVnd ?? draft.discountVnd ?? 0;
+  const activeDiscount = appliedVoucher
+    ? appliedVoucher.discountVnd
+    : voucherCleared
+      ? 0
+      : (draft.discountVnd ?? 0);
   const finalTotalVnd = Math.max(0, draft.subtotalVnd - activeDiscount);
   const isWallet = paymentMethod === "CREDIT_WALLET";
   const walletBalance = draft.walletBalanceVnd ?? 0;
@@ -239,8 +244,11 @@ export function AiOrderDraftCard({
         theme="dark"
         subtotalVnd={draft.subtotalVnd}
         applied={appliedVoucher}
-        onApply={setAppliedVoucher}
-        initialCode={draft.voucherCode ?? ""}
+        onApply={(preview) => {
+          setAppliedVoucher(preview);
+          setVoucherCleared(!preview);
+        }}
+        initialCode={voucherCleared ? "" : (draft.voucherCode ?? "")}
         placeholder="Nhập mã voucher giảm giá (nếu có)"
       />
 

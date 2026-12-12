@@ -106,21 +106,6 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
         );
       }
 
-      const updateRes = await db.run(
-        "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
-        qty,
-        now,
-        prod.id,
-        qty,
-      );
-      if (updateRes.changes === 0) {
-        throw new ServiceError(
-          "OUT_OF_STOCK",
-          `Sản phẩm "${prod.name}" vừa hết tồn kho.`,
-          409,
-        );
-      }
-
       resolvedItems.push({
         productId: prod.id,
         productName: prod.name,
@@ -134,6 +119,88 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
     const itemsSummary = resolvedItems
       .map((i) => `${i.productName} x${i.quantity}`)
       .join(", ");
+    const cleanPhone = normalizePhone(customerPhone);
+
+    // Chống gửi trùng / bấm đúp trong vòng 2 giây
+    const dupCutoffIso = new Date(Date.now() - 2000).toISOString();
+    const recentDup = await db.get<{
+      id: string;
+      order_code: string;
+      channel: OrderChannel;
+      customer_name: string;
+      customer_phone: string;
+      shipping_address: string;
+      items_summary: string;
+      discount_vnd: number;
+      voucher_code: string | null;
+      total_vnd: number;
+      payment_method: PaymentMethod;
+      payment_status: PaymentStatus;
+      order_status: OrderStatus;
+      note: string;
+      created_at: string;
+      updated_at: string;
+    }>(
+      `SELECT * FROM orders
+       WHERE customer_phone = ?
+         AND items_summary = ?
+         AND payment_method = ?
+         AND order_status != 'cancelled'
+         AND created_at >= ?
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      cleanPhone,
+      itemsSummary,
+      paymentMethod,
+      dupCutoffIso,
+    );
+
+    if (recentDup) {
+      let dupWalletBalance: number | undefined;
+      if (isCreditWallet && cleanUserId) {
+        const wRow = await db.get<{ balance_vnd: number }>(
+          "SELECT balance_vnd FROM agent_wallets WHERE user_id = ?",
+          cleanUserId,
+        );
+        dupWalletBalance = wRow?.balance_vnd ?? 0;
+      }
+      return {
+        id: recentDup.id,
+        orderCode: recentDup.order_code,
+        channel: recentDup.channel,
+        customerName: recentDup.customer_name,
+        customerPhoneMasked: maskPhone(recentDup.customer_phone),
+        shippingAddress: recentDup.shipping_address,
+        itemsSummary: recentDup.items_summary,
+        discountVnd: recentDup.discount_vnd ?? 0,
+        voucherCode: recentDup.voucher_code ?? null,
+        totalVnd: recentDup.total_vnd,
+        paymentMethod: recentDup.payment_method,
+        paymentStatus: recentDup.payment_status,
+        orderStatus: recentDup.order_status,
+        note: recentDup.note,
+        createdAt: recentDup.created_at,
+        updatedAt: recentDup.updated_at,
+        ...(dupWalletBalance !== undefined ? { walletBalanceVnd: dupWalletBalance } : {}),
+      };
+    }
+
+    for (const item of resolvedItems) {
+      const updateRes = await db.run(
+        "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
+        item.quantity,
+        now,
+        item.productId,
+        item.quantity,
+      );
+      if (updateRes.changes === 0) {
+        throw new ServiceError(
+          "OUT_OF_STOCK",
+          `Sản phẩm "${item.productName}" vừa hết tồn kho.`,
+          409,
+        );
+      }
+    }
     const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
     const orderCode = generateOrderCode();
     let discountVnd = 0;
@@ -154,7 +221,6 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
       : "";
     const walletTag = isCreditWallet ? "[Ví Credit NULLH2O]" : "";
     const finalNote = [walletTag, note, voucherTag].filter(Boolean).join(" · ");
-    const cleanPhone = normalizePhone(customerPhone);
     let paymentStatus: PaymentStatus = "unpaid";
     let orderStatus: OrderStatus = "new";
     let walletBalanceVnd: number | undefined;
@@ -647,18 +713,6 @@ export async function cancelOrderSideEffectsInTx(
       item.quantity,
       now,
       item.product_id,
-    );
-  }
-
-  // 2. Mở lại voucher nếu đơn có gắn voucher
-  if (existing.voucher_code) {
-    await db.run(
-      `UPDATE vouchers
-       SET is_used = 0, used_by_user_id = NULL, used_order_code = NULL, used_at = NULL, updated_at = ?
-       WHERE UPPER(code) = UPPER(?) AND used_order_code = ?`,
-      now,
-      existing.voucher_code,
-      existing.order_code,
     );
   }
 

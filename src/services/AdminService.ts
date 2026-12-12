@@ -376,6 +376,13 @@ export async function updateOrderStatus(
     if (!existing) {
       throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
     }
+    if (existing.order_status === "cancelled" && input.orderStatus !== "cancelled") {
+      throw new ServiceError(
+        "INVALID_ORDER_STATUS",
+        "Đơn hàng đã hủy (đã hoàn kho/Ví Credit) không thể chuyển ngược sang trạng thái khác.",
+        409,
+      );
+    }
 
     let nextPayment = input.paymentStatus ?? existing.payment_status;
     let nextNote = existing.note;
