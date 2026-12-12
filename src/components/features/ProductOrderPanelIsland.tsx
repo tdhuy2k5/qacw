@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, CheckCircle2, Loader2, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
 import { ConsultationChannelsRow } from "@/components/features/ConsultationChannelsRow";
-import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
+import {
+  VoucherCodeInput,
+  type VoucherCodeInputHandle,
+} from "@/components/features/VoucherCodeInput";
 import { useCart } from "@/hooks/useCart";
 import {
   getDefaultShippingContact,
@@ -16,8 +19,8 @@ import {
 import { formatVnd } from "@/lib/format";
 import { buildZaloConsultationUrl } from "@/lib/zalo";
 import type {
+  CheckoutPaymentMethod,
   OrderSummary,
-  PaymentMethod,
   ProductDetail,
   VoucherPreviewResult,
 } from "@/types/domain";
@@ -36,9 +39,10 @@ export function ProductOrderPanelIsland({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("COD");
+  const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>("COD");
   const [note, setNote] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState<VoucherPreviewResult | null>(null);
+  const voucherRef = useRef<VoucherCodeInputHandle>(null);
   const [submitting, setSubmitting] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<OrderSummary | null>(null);
@@ -64,6 +68,14 @@ export function ProductOrderPanelIsland({
     setSubmitting(true);
     setBuyError(null);
     try {
+      const vCheck = await voucherRef.current?.ensureApplied();
+      if (vCheck && !vCheck.ok) {
+        setBuyError(vCheck.error || "Mã voucher không hợp lệ.");
+        return;
+      }
+      const verifiedVoucherCode =
+        vCheck?.preview?.voucher.code ?? appliedVoucher?.voucher.code;
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -73,7 +85,7 @@ export function ProductOrderPanelIsland({
           shippingAddress,
           paymentMethod,
           note,
-          voucherCode: appliedVoucher?.voucher.code,
+          voucherCode: verifiedVoucherCode,
           channel: "Web",
           items: [{ productId: product.id, quantity }],
         }),
@@ -385,12 +397,15 @@ export function ProductOrderPanelIsland({
                   <select
                     value={paymentMethod}
                     onChange={(e) =>
-                      setPaymentMethod(e.target.value as PaymentMethod)
+                      setPaymentMethod(e.target.value as CheckoutPaymentMethod)
                     }
                     className="w-full px-3 py-2 text-xs rounded border border-outline-variant/60 bg-surface-container-lowest focus:border-primary outline-none"
                   >
                     <option value="COD">Thanh toán khi nhận hàng (COD)</option>
                     <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+                    {session.authenticated && (
+                      <option value="CREDIT_WALLET">Thanh toán bằng Ví Credit NULLH2O</option>
+                    )}
                   </select>
                   <textarea
                     rows={2}
@@ -400,6 +415,7 @@ export function ProductOrderPanelIsland({
                     className="w-full px-3 py-2 text-xs rounded border border-outline-variant/60 bg-surface-container-lowest focus:border-primary outline-none"
                   />
                   <VoucherCodeInput
+                    ref={voucherRef}
                     theme="light"
                     subtotalVnd={product.priceVnd * quantity}
                     applied={appliedVoucher}

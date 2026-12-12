@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type AppDb, getDb, withTransaction } from "@/db/database";
 import { ServiceError } from "@/lib/errors";
 import { formatVnd } from "@/lib/format";
+import { evaluateVoucher } from "@/lib/voucher-calc";
 import { verifyAdminSession } from "@/services/AuthService";
 import type {
   GenerateVoucherInput,
@@ -93,52 +94,15 @@ function computeEligibleDiscountVnd(
   voucher: VoucherItem,
   subtotalVnd: number,
 ): number {
-  if (!Number.isFinite(subtotalVnd) || subtotalVnd < 0) {
-    throw new ServiceError("VALIDATION_ERROR", "Giá trị đơn hàng không hợp lệ.", 400);
-  }
-  if (!voucher.isActive) {
+  const evalRes = evaluateVoucher(voucher, { subtotalVnd });
+  if (!evalRes.eligible) {
     throw new ServiceError(
-      "VOUCHER_INACTIVE",
-      `Voucher ${voucher.code} hiện đang bị tạm khóa.`,
-      409,
+      evalRes.reasonCode ?? "VALIDATION_ERROR",
+      evalRes.reasonMessage ?? "Voucher không hợp lệ.",
+      evalRes.httpStatus ?? 400,
     );
   }
-  if (voucher.isUsed) {
-    throw new ServiceError(
-      "VOUCHER_ALREADY_USED",
-      `Voucher ${voucher.code} đã được sử dụng (mỗi voucher chỉ dùng 1 lần duy nhất).`,
-      409,
-    );
-  }
-  if (voucher.expiresAt) {
-    const expMs = Date.parse(voucher.expiresAt);
-    if (Number.isFinite(expMs) && expMs < Date.now()) {
-      throw new ServiceError(
-        "VOUCHER_EXPIRED",
-        `Voucher ${voucher.code} đã hết hạn sử dụng.`,
-        409,
-      );
-    }
-  }
-  if (subtotalVnd < voucher.minOrderVnd) {
-    throw new ServiceError(
-      "VOUCHER_MIN_ORDER_NOT_MET",
-      `Đơn sản phẩm tối thiểu ${formatVnd(voucher.minOrderVnd)} mới áp dụng được voucher ${voucher.code}.`,
-      400,
-    );
-  }
-
-  let discountVnd = 0;
-  if (voucher.discountType === "PERCENT") {
-    discountVnd = Math.floor((subtotalVnd * voucher.discountValue) / 100);
-    if (voucher.maxDiscountVnd != null && voucher.maxDiscountVnd > 0) {
-      discountVnd = Math.min(discountVnd, voucher.maxDiscountVnd);
-    }
-  } else {
-    discountVnd = voucher.discountValue;
-  }
-
-  return Math.max(0, Math.min(discountVnd, subtotalVnd));
+  return evalRes.discountVnd;
 }
 
 async function getVoucherByCodeInTx(

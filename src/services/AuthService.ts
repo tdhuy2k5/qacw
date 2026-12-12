@@ -600,6 +600,8 @@ interface OrderRow {
   customer_phone: string;
   shipping_address: string;
   items_summary: string;
+  discount_vnd?: number;
+  voucher_code?: string | null;
   total_vnd: number;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
@@ -618,6 +620,8 @@ function mapOrderRow(row: OrderRow): OrderSummary {
     customerPhoneMasked: maskPhone(row.customer_phone),
     shippingAddress: row.shipping_address,
     itemsSummary: row.items_summary,
+    discountVnd: row.discount_vnd ?? 0,
+    voucherCode: row.voucher_code ?? null,
     totalVnd: row.total_vnd,
     paymentMethod: row.payment_method,
     paymentStatus: row.payment_status,

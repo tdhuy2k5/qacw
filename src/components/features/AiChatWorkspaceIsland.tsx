@@ -17,10 +17,9 @@ import {
 } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
 import {
-  AgentCommerceDrawer,
-  AgentOfferCompareCard,
-} from "@/components/features/AgentCommercePanel";
-import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
+  VoucherCodeInput,
+  type VoucherCodeInputHandle,
+} from "@/components/features/VoucherCodeInput";
 import { useAiChat } from "@/hooks/useAiChat";
 import { useCart, type CartItem } from "@/hooks/useCart";
 import {
@@ -30,9 +29,8 @@ import {
 } from "@/hooks/useSession";
 import { formatVnd } from "@/lib/format";
 import type {
-  AgentDecisionLog,
-  AgentOrderSummary,
   AgentWalletSummary,
+  CheckoutPaymentMethod,
   ProductSummary,
   VoucherPreviewResult,
 } from "@/types/domain";
@@ -54,8 +52,8 @@ const PROMPT_STARTERS = [
       "Tư vấn giúp tôi mẫu Pad Đen 18x22 giá 15.000đ hoặc đặt Pad Custom kích thước 20x20, 24x20.",
   },
   {
-    title: "So sánh giá các shop uy tín",
-    prompt: "So sánh giá các shop bán Pad Hổ cam và gợi ý shop uy tín nhất.",
+    title: "Kiểm tra mã giảm giá & đặt hàng",
+    prompt: "Tư vấn giúp tôi mẫu Pad Mèo đen 26x21 và kiểm tra mã giảm giá NULLH2O-15K.",
   },
 ];
 
@@ -128,7 +126,6 @@ export function AiChatWorkspaceIsland() {
     sendMessage,
     submitQuickOrder,
     injectAssistantNotice,
-    dismissMessageComparison,
   } = useAiChat();
   const { addItem, aiDraft, clearAiDraft } = useCart();
   const { session } = useSession();
@@ -152,36 +149,20 @@ export function AiChatWorkspaceIsland() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>("COD");
   const [note, setNote] = useState("");
   const [orderVoucher, setOrderVoucher] = useState<VoucherPreviewResult | null>(null);
+  const voucherRef = useRef<VoucherCodeInputHandle>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
 
-  // Agent Commerce state
   const [wallet, setWallet] = useState<AgentWalletSummary | null>(null);
-  const [agentOrders, setAgentOrders] = useState<AgentOrderSummary[]>([]);
-  const [agentLogs, setAgentLogs] = useState<AgentDecisionLog[]>([]);
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const refreshAgentData = useCallback(async () => {
+  const refreshWallet = useCallback(async () => {
     try {
-      const [walletRes, ordersRes] = await Promise.all([
-        fetch("/api/agent/wallet"),
-        fetch("/api/agent/orders"),
-      ]);
-
+      const walletRes = await fetch("/api/agent/wallet");
       if (walletRes.ok) {
         const wJson = (await walletRes.json()) as { ok: boolean; data?: AgentWalletSummary };
         if (wJson.ok && wJson.data) setWallet(wJson.data);
-      }
-      if (ordersRes.ok) {
-        const oJson = (await ordersRes.json()) as {
-          ok: boolean;
-          data?: { orders: AgentOrderSummary[]; logs: AgentDecisionLog[] };
-        };
-        if (oJson.ok && oJson.data) {
-          setAgentOrders(oJson.data.orders);
-          setAgentLogs(oJson.data.logs);
-        }
       }
     } catch {
       // Ignore transient network errors during background refresh
@@ -189,8 +170,8 @@ export function AiChatWorkspaceIsland() {
   }, []);
 
   useEffect(() => {
-    void refreshAgentData();
-  }, [refreshAgentData, session.authenticated, session.userId]);
+    void refreshWallet();
+  }, [refreshWallet, session.authenticated, session.userId]);
 
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -252,15 +233,11 @@ export function AiChatWorkspaceIsland() {
     async (text: string) => {
       const res = await sendMessage(text);
       if (!res) return;
-      if (
-        res.agentOrder ||
-        res.comparison ||
-        (res.mcpToolsCalled && res.mcpToolsCalled.length > 0)
-      ) {
-        void refreshAgentData();
+      if (res.createdOrder || (res.mcpToolsCalled && res.mcpToolsCalled.length > 0)) {
+        void refreshWallet();
       }
     },
-    [refreshAgentData, sendMessage],
+    [refreshWallet, sendMessage],
   );
 
   async function handleSubmit() {
@@ -274,13 +251,21 @@ export function AiChatWorkspaceIsland() {
     e.preventDefault();
     if (!orderFormItems) return;
     setOrderError(null);
+    const vCheck = await voucherRef.current?.ensureApplied();
+    if (vCheck && !vCheck.ok) {
+      setOrderError(vCheck.error || "Mã voucher không hợp lệ.");
+      return;
+    }
+    const verifiedVoucherCode =
+      vCheck?.preview?.voucher.code ?? orderVoucher?.voucher.code;
     const res = await submitQuickOrder({
       items: orderFormItems,
       customerName,
       customerPhone,
       shippingAddress,
+      paymentMethod,
       note,
-      voucherCode: orderVoucher?.voucher.code,
+      voucherCode: verifiedVoucherCode,
     });
     if (!res.ok) {
       setOrderError(res.error || "Tạo đơn thất bại.");
@@ -296,6 +281,7 @@ export function AiChatWorkspaceIsland() {
     setOrderFormItems(null);
     setOrderVoucher(null);
     setNote("");
+    void refreshWallet();
   }
 
   function copyReply(text: string, idx: number) {
@@ -308,9 +294,6 @@ export function AiChatWorkspaceIsland() {
   const messages = activeSession?.messages ?? [];
   const isFreshConversation =
     messages.length <= 1 && !orderFormItems && !loading;
-  const pendingApprovalCount = agentOrders.filter(
-    (o) => o.status === "PENDING_APPROVAL",
-  ).length;
 
   return (
     <div className="h-[calc(100dvh-4rem)] sm:h-[calc(100dvh-5rem)] lg:h-[calc(100dvh-6rem)] relative flex bg-[#131314] text-[#E3E3E3] overflow-hidden">
@@ -478,19 +461,6 @@ export function AiChatWorkspaceIsland() {
               </Link>
             )}
 
-            {/* Agent Commerce Drawer Trigger */}
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E1F20] hover:bg-[#282A2C] border border-white/15 text-xs font-medium text-[#E3E3E3] transition-colors cursor-pointer"
-            >
-              <span>Agent Commerce</span>
-              {pendingApprovalCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  {pendingApprovalCount} duyệt
-                </span>
-              )}
-            </button>
           </div>
         </div>
 
@@ -601,24 +571,6 @@ export function AiChatWorkspaceIsland() {
                         </div>
                       )}
 
-                      {msg.agentOrder && (
-                        <div className="w-full p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs text-[#E3E3E3]">
-                            <span className="font-semibold text-emerald-300">
-                              Đã đặt đơn bằng Ví Credit ({msg.agentOrder.orderCode}):
-                            </span>{" "}
-                            {msg.agentOrder.productName} tại <strong>{msg.agentOrder.shopName}</strong> ·{" "}
-                            <strong className="text-[#E5C17B]">{formatVnd(msg.agentOrder.totalVnd)}</strong>
-                          </div>
-                          <Link
-                            href="/tai-khoan"
-                            className="px-3 py-1 rounded-full bg-white text-[#131314] text-[11px] font-semibold"
-                          >
-                            Xem đơn tại Tài khoản
-                          </Link>
-                        </div>
-                      )}
-
                       {msg.createdOrderCode && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <Link
@@ -628,6 +580,15 @@ export function AiChatWorkspaceIsland() {
                             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                             <span>Xem đơn {msg.createdOrderCode} tại Tài khoản</span>
                           </Link>
+                          {msg.createdOrder?.voucherCode &&
+                          msg.createdOrder.discountVnd &&
+                          msg.createdOrder.discountVnd > 0 ? (
+                            <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-medium text-emerald-300">
+                              Voucher {msg.createdOrder.voucherCode} (-
+                              {formatVnd(msg.createdOrder.discountVnd)}) · Đã chốt{" "}
+                              {formatVnd(msg.createdOrder.totalVnd)}
+                            </span>
+                          ) : null}
                         </div>
                       )}
 
@@ -660,8 +621,7 @@ export function AiChatWorkspaceIsland() {
                                 </div>
                               </div>
 
-                              <div className="space-y-1.5">
-                                <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     disabled={p.stock <= 0}
@@ -689,43 +649,12 @@ export function AiChatWorkspaceIsland() {
                                     <ShoppingBag className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    injectAssistantNotice(
-                                      `Bảng so sánh nhà cung cấp cho ${p.name}:`,
-                                      { compareProductId: p.id },
-                                    )
-                                  }
-                                  className="w-full py-1.5 px-3 rounded-full border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
-                                >
-                                  So sánh Shop
-                                </button>
-                              </div>
                             </div>
                           ))}
                         </div>
                       )}
 
-                      {(msg.compareProductId || msg.comparison?.product?.id) && (
-                        <div className="w-full pt-1">
-                          <AgentOfferCompareCard
-                            key={`${activeSessionId}-${idx}-${msg.compareProductId ?? msg.comparison!.product.id}`}
-                            productId={msg.compareProductId ?? msg.comparison!.product.id}
-                            initialData={msg.comparison}
-                            authenticated={session.authenticated}
-                            walletBalanceVnd={wallet?.balanceVnd ?? 0}
-                            onClose={() => dismissMessageComparison(idx)}
-                            onOrderCompleted={(notice, orderCode) => {
-                              injectAssistantNotice(
-                                notice,
-                                orderCode ? { createdOrderCode: orderCode } : undefined,
-                              );
-                              void refreshAgentData();
-                            }}
-                          />
-                        </div>
-                      )}
+
                     </div>
                   </div>
                 ))}
@@ -788,6 +717,19 @@ export function AiChatWorkspaceIsland() {
                         setCustomerPhone(addr.phone);
                       }}
                     />
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) =>
+                        setPaymentMethod(e.target.value as CheckoutPaymentMethod)
+                      }
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-white/15 bg-[#131314] text-white outline-none focus:border-white/35"
+                    >
+                      <option value="COD">Thanh toán khi nhận hàng (COD)</option>
+                      <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+                      {session.authenticated && (
+                        <option value="CREDIT_WALLET">Thanh toán bằng Ví Credit NULLH2O</option>
+                      )}
+                    </select>
                     <input
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
@@ -806,6 +748,7 @@ export function AiChatWorkspaceIsland() {
                       return (
                         <div className="space-y-2.5">
                           <VoucherCodeInput
+                            ref={voucherRef}
                             theme="dark"
                             subtotalVnd={orderSubtotalVnd}
                             applied={orderVoucher}
@@ -868,18 +811,6 @@ export function AiChatWorkspaceIsland() {
         )}
       </div>
 
-      <AgentCommerceDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        authenticated={session.authenticated}
-        wallet={wallet}
-        orders={agentOrders}
-        logs={agentLogs}
-        onRefreshAll={refreshAgentData}
-        onNotifyChat={(msg) => {
-          injectAssistantNotice(msg);
-        }}
-      />
     </div>
   );
 }

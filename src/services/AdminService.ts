@@ -97,26 +97,8 @@ export const MCP_TOOLS_CATALOG = [
     },
   },
   {
-    name: "compare_offers",
-    description:
-      "So sánh và xếp hạng báo giá đa nhà cung cấp cho một sản phẩm theo giá, đánh giá, độ tin cậy và tốc độ giao hàng.",
-    inputSchema: {
-      type: "object",
-      required: ["productId"],
-      properties: {
-        productId: { type: "string", description: "ID hoặc slug sản phẩm" },
-        preference: {
-          type: "string",
-          enum: ["balanced", "cheapest", "highest_trust", "fastest"],
-        },
-        minRating: { type: "number" },
-        maxTotalVnd: { type: "number" },
-      },
-    },
-  },
-  {
     name: "get_wallet_balance",
-    description: "Xem số dư ví Credit Agent Commerce và lịch sử giao dịch.",
+    description: "Xem số dư Ví Credit NULLH2O và lịch sử giao dịch.",
     inputSchema: {
       type: "object",
       properties: {
@@ -126,7 +108,7 @@ export const MCP_TOOLS_CATALOG = [
   },
   {
     name: "topup_wallet",
-    description: "Nạp thêm Credit (VND) vào ví Agent Commerce của khách hàng.",
+    description: "Nạp thêm Credit (VND) vào Ví Credit NULLH2O của khách hàng.",
     inputSchema: {
       type: "object",
       required: ["amountVnd"],
@@ -140,20 +122,35 @@ export const MCP_TOOLS_CATALOG = [
   {
     name: "place_order_with_credits",
     description:
-      "Đặt hàng thanh toán ngay bằng ví Credit từ báo giá nhà cung cấp đã chọn (hỗ trợ idempotencyKey).",
+      "Đặt hàng trực tiếp tại shop NULLH2O và thanh toán bằng Ví Credit theo đúng giá niêm yết của sản phẩm (hỗ trợ áp dụng voucher 1 lần).",
     inputSchema: {
       type: "object",
-      required: ["offerId"],
       properties: {
-        userId: { type: "string" },
-        offerId: { type: "string" },
-        quantity: { type: "number" },
+        items: {
+          type: "array",
+          description: "Danh sách sản phẩm cần đặt ({ productId, quantity })",
+          items: {
+            type: "object",
+            required: ["productId", "quantity"],
+            properties: {
+              productId: { type: "string" },
+              quantity: { type: "number" },
+            },
+          },
+        },
+        productId: {
+          type: "string",
+          description: "ID hoặc slug sản phẩm (dùng khi đặt nhanh 1 sản phẩm)",
+        },
+        quantity: {
+          type: "number",
+          description: "Số lượng sản phẩm (mặc định 1)",
+        },
         voucherCode: {
           type: "string",
           description: "Mã voucher giảm giá sản phẩm (tùy chọn, mỗi voucher chỉ dùng 1 lần)",
         },
-        idempotencyKey: { type: "string" },
-        decisionReason: { type: "string" },
+        note: { type: "string", description: "Ghi chú đơn hàng (tùy chọn)" },
       },
     },
   },
@@ -163,20 +160,21 @@ export const MCP_TOOLS_CATALOG = [
       "Kiểm tra điều kiện áp dụng và tính số tiền giảm giá dự kiến của mã voucher (mỗi voucher dùng 1 lần).",
     inputSchema: {
       type: "object",
-      required: ["code", "subtotalVnd"],
+      required: ["code"],
       properties: {
         code: { type: "string", description: "Mã voucher khách hàng cung cấp" },
-        subtotalVnd: { type: "number", description: "Tạm tính giá sản phẩm trước giảm (VND)" },
-      },
-    },
-  },
-  {
-    name: "get_decision_logs",
-    description: "Truy xuất nhật ký ra quyết định của AI Agent (chọn shop, đổi shop, duyệt giá).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        userId: { type: "string" },
+        subtotalVnd: {
+          type: "number",
+          description: "Tạm tính giá sản phẩm trước giảm (VND). Nếu bỏ trống, có thể truyền productId để tự tra giá.",
+        },
+        productId: {
+          type: "string",
+          description: "ID hoặc slug sản phẩm của shop NULLH2O để tự tra giá nếu thiếu subtotalVnd",
+        },
+        quantity: {
+          type: "number",
+          description: "Số lượng sản phẩm (mặc định 1) khi tự tra giá theo productId",
+        },
       },
     },
   },

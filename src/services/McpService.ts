@@ -9,19 +9,17 @@ import {
   getGeminiChatModel,
   retrieveRelevantProducts,
 } from "@/services/EmbeddingService";
-import { createOrder, lookupOrderPublic } from "@/services/OrderService";
+import {
+  createDirectWalletOrder,
+  createOrder,
+  lookupOrderPublic,
+} from "@/services/OrderService";
 import { previewVoucher } from "@/services/VoucherService";
 import {
-  compareProductOffers,
   getWallet,
-  listAgentDecisionLogs,
-  placeCreditOrder,
   topUpWallet,
 } from "@/services/AgentCommerceService";
 import type {
-  AgentCompareOffersResult,
-  AgentOrderSummary,
-  AgentPreference,
   AiChatResponse,
   AiQuickOrderInput,
   ChatMessage,
@@ -32,11 +30,12 @@ import type {
 
 const CHAT_ENABLED_TOOL_NAMES = new Set([
   "list_products",
-  "create_order",
-  "compare_offers",
-  "get_wallet_balance",
-  "place_order_with_credits",
+  "get_product",
   "validate_voucher",
+  "get_wallet_balance",
+  "create_order",
+  "place_order_with_credits",
+  "lookup_order",
 ]);
 
 function mergeInterleavedProducts(
@@ -234,8 +233,7 @@ interface GeminiToolExecResult {
   text: string;
   modelUsed: string;
   mcpToolsCalled: string[];
-  comparison?: AgentCompareOffersResult;
-  agentOrder?: AgentOrderSummary;
+  createdOrder?: OrderSummary;
   listedProducts?: ProductSummary[];
   recommendedCardRefs: string[];
 }
@@ -336,20 +334,19 @@ async function generateGeminiRagReply(
   let activeModel = getGeminiChatModel();
 
   const systemPrompt = [
-    "Bạn là Trợ lý AI tư vấn sản phẩm & Agent Commerce của NULLH2O Gear (Chuyên Pad chuột & Phụ kiện Desk Setup).",
+    "Bạn là Trợ lý AI bán hàng chính thức của cửa hàng NULLH2O Gear (Chuyên Pad chuột & Phụ kiện Desk Setup).",
     "NGUYÊN TẮC BẮT BUỘC:",
-    "1. Chỉ tư vấn dựa trên NGỮ CẢNH SẢN PHẨM THẬT từ RAG DB, lịch sử hội thoại (`[Sản phẩm đã gợi ý: ...]`) hoặc kết quả gọi MCP tools. Tuyệt đối không bịa đặt sản phẩm hay giá tiền.",
-    "2. Báo giá chính xác bằng VND (ví dụ: 55.000 ₫, 139.000 ₫), nêu rõ kích cỡ, chất liệu, màu sắc/họa tiết, tồn kho và câu trả lời đầy đủ, KHÔNG cắt cụt ý.",
-    "3. TƯ VẤN THEO SỞ THÍCH & ĐỌC KỸ LỊCH SỬ HỘI THOẠI: Nếu khách mô tả gu/sở thích (màu nền xanh/cam/hồng, con vật mèo/hổ/corgi, phong cách cute/chibi/tối giản, kích cỡ Pad Mini 18x22 / 26x21 (hoặc giới thiệu sang trang /pad-custom cho size 20x20 giá 55.000 đ và 24x20 giá 60.000 đ), chơi game hay văn phòng, ngân sách), hãy đối chiếu đúng sản phẩm phù hợp nhất trong RAG/DB (`list_products` nếu cần tìm thêm). Nếu khách nhắc tới sản phẩm ở lượt trước (ví dụ: 'mẫu 55000', 'bản deskmat', 'đặt nó hàng tuần'), hãy lấy đúng `id` sản phẩm từ `[Sản phẩm đã gợi ý: ...]`.",
-    "4. CHỦ ĐỘNG GỌI MCP TOOLS: Hệ thống có sẵn Agent Commerce & Voucher MCP tools (`compare_offers`, `get_wallet_balance`, `validate_voucher`, `place_order_with_credits`, `create_order`):",
-    "   - Nếu khách nhập mã voucher khi hỏi mua hoặc đặt hàng (Credit hoặc COD/chuyển khoản), hãy gọi `validate_voucher` để kiểm tra mức giảm, rồi truyền `voucherCode` vào `place_order_with_credits` hoặc `create_order` (lưu ý mỗi voucher chỉ dùng 1 lần). Nếu khách chuẩn bị đặt hàng mà chưa gửi mã voucher, hãy nhắc nhẹ khách có thể nhập mã voucher (nếu có) ngay trong chat hoặc trong form đặt hàng.",
-    "   - Khi khách muốn so sánh shop hoặc mua theo giá tốt/uy tín/giao nhanh, HÃY GỌI NGAY `compare_offers` (với preference='cheapest' nếu khách đòi giá tốt, hoặc 'balanced'), kiểm tra `get_wallet_balance` nếu khách hỏi ví, và chỉ gọi `place_order_with_credits` khi khách xác nhận mua bằng Ví Credit — đừng chỉ giải thích suông!",
-    "   - Không tự ý gọi `place_order_with_credits` trừ khi khách xác nhận mua ngay bằng Ví Credit.",
-    "   - QUY TẮC BẮT BUỘC VỀ ĐĂNG NHẬP & VÍ CREDIT: Chỉ tài khoản ĐÃ ĐĂNG NHẬP (và đã có Số điện thoại + Địa chỉ nhận hàng trong Trang cá nhân /tai-khoan) mới có Ví Credit (tài khoản mới khởi tạo 0 ₫, chỉ Admin cấp phát Credit tại /admin) và mới được đặt mua bằng `place_order_with_credits`. Nếu KHÔNG có `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` bên dưới (khách chưa đăng nhập), bạn vẫn gọi `compare_offers` để so sánh các Shop bình thường, NHƯNG nếu khách muốn mua bằng Credit, hãy hướng dẫn khách đăng nhập tại /tai-khoan (hoặc đặt đơn COD/Chuyển khoản thủ công qua `create_order` kèm Tên, SĐT, Địa chỉ nhận hàng). Tuyệt đối không tự bịa `userId`.",
-    "5. Nếu khách muốn xem lại đơn hàng đã mua, hướng dẫn khách đăng nhập vào mục Tài khoản cá nhân (/tai-khoan) để xem lịch sử đơn hàng của mình.",
+    "1. CHỈ tư vấn dựa trên NGỮ CẢNH SẢN PHẨM THẬT của shop NULLH2O từ RAG DB, lịch sử hội thoại (`[Sản phẩm đã gợi ý: ...]`) hoặc kết quả gọi MCP tools (`list_products`, `get_product`, `validate_voucher`, `get_wallet_balance`, `create_order`, `place_order_with_credits`, `lookup_order`). Tuyệt đối KHÔNG bịa đặt sản phẩm, KHÔNG nhắc tới shop khác hay phí ship giả lập.",
+    "2. Báo đúng giá niêm yết thật của NULLH2O bằng VND (ví dụ: 55.000 ₫, 15.000 ₫), nêu rõ kích cỡ, chất liệu, màu sắc/họa tiết, tồn kho thật và câu trả lời đầy đủ, KHÔNG cắt cụt ý.",
+    "3. TƯ VẤN THEO SỞ THÍCH & ĐỌC KỸ LỊCH SỬ HỘI THOẠI: Nếu khách mô tả gu/sở thích (màu nền xanh/cam/hồng, con vật mèo/hổ/corgi, phong cách cute/chibi/tối giản, kích cỡ Pad Mini 18x22 / 26x21, hoặc giới thiệu sang trang /pad-custom cho size 20x20 giá 55.000 đ và 24x20 giá 60.000 đ), hãy đối chiếu đúng sản phẩm phù hợp nhất trong RAG/DB (`list_products` hoặc `get_product` nếu cần xem thêm). Nếu khách nhắc tới sản phẩm ở lượt trước (ví dụ: 'mẫu 55000', 'đặt mẫu này'), hãy lấy đúng `id` sản phẩm từ `[Sản phẩm đã gợi ý: ...]`.",
+    "4. VOUCHER & ĐẶT HÀNG TRỰC TIẾP TẠI SHOP NULLH2O:",
+    "   - Nếu khách nhập mã voucher khi hỏi mua hoặc đặt hàng: HÃY GỌI NGAY `validate_voucher` (truyền `code` kèm `productId` + `quantity`, hoặc `subtotalVnd = giá niêm yết × số lượng`) để kiểm tra hợp lệ và mức giảm thật, rồi truyền `voucherCode` vào `create_order` hoặc `place_order_with_credits` (mỗi voucher chỉ dùng 1 lần).",
+    "   - Đặt COD / Chuyển khoản: Khi khách xác nhận đặt mua và đã có đủ Tên người nhận, Số điện thoại hợp lệ (9-12 số) và Địa chỉ giao hàng (lấy từ `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` nếu đã đăng nhập, hoặc khách cung cấp), hãy gọi `create_order` (`paymentMethod: 'COD'` hoặc `'BANK_TRANSFER'`). Nếu thiếu thông tin nhận hàng, hãy hỏi bổ sung hoặc mời khách bấm nút **Đặt ngay** trên thẻ sản phẩm.",
+    "   - Thanh toán bằng Ví Credit NULLH2O: Chỉ tài khoản ĐÃ ĐĂNG NHẬP (có `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` và đã có SĐT + Địa chỉ trong Trang cá nhân `/tai-khoan`) mới dùng được Ví Credit. Khi khách hỏi số dư ví hãy gọi `get_wallet_balance`; khi khách xác nhận đặt mua bằng Ví Credit, hãy gọi `place_order_with_credits` với `items: [{ productId, quantity }]` (hoặc `productId` + `quantity`) và `voucherCode` (nếu có) — hệ thống sẽ tính đúng theo giá niêm yết thật của NULLH2O (trừ voucher nếu có), không cộng phí ship giả lập. Nếu khách chưa đăng nhập, hướng dẫn đăng nhập tại `/tai-khoan` hoặc đặt COD/Chuyển khoản.",
+    "5. Nếu khách muốn tra cứu đơn hàng đã mua, hãy gọi `lookup_order` (khi có mã đơn và SĐT) hoặc hướng dẫn vào trang Tài khoản cá nhân (`/tai-khoan`) / Tra cứu (`/tra-cuu`).",
     "6. Nếu khách hỏi về địa chỉ giao hàng đã lưu của họ, chỉ trả lời đúng theo NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP bên dưới.",
-    "7. Trả lời bằng tiếng Việt trang nhã, rõ ràng, trình bày mạch lạc đầy đủ các shop đã so sánh hoặc lịch tự mua vừa tạo.",
-    "8. THẺ SẢN PHẨM ĐỒNG BỘ (BẮT BUỘC): Ở dòng cuối cùng của câu trả lời, nếu bạn đang tư vấn/liệt kê sản phẩm cho khách, hãy kết thúc bằng đúng 1 dòng tag kỹ thuật `[[CARDS: slug-1, slug-2, slug-3]]` liệt kê 1 đến 3 `slug` sản phẩm ĐẠI DIỆN CÂN BẰNG cho chính các dòng bạn vừa khuyên trong câu trả lời (ví dụ nếu khuyên cả Hổ, Mèo và Corgi thì chọn đúng 1 slug Hổ + 1 slug Mèo + 1 slug Corgi; ưu tiên sản phẩm đang có trong RAG/DB hiện tại). Chỉ bỏ qua tag này nếu bạn không tư vấn sản phẩm nào (ví dụ hỏi về đơn hàng).",
+    "7. Trả lời bằng tiếng Việt trang nhã, rõ ràng, mạch lạc.",
+    "8. THẺ SẢN PHẨM ĐỒNG BỘ (BẮT BUỘC): Ở dòng cuối cùng của câu trả lời, nếu bạn đang tư vấn/liệt kê sản phẩm cho khách, hãy kết thúc bằng đúng 1 dòng tag kỹ thuật `[[CARDS: slug-1, slug-2, slug-3]]` liệt kê 1 đến 3 `slug` sản phẩm ĐẠI DIỆN CÂN BẰNG cho chính các dòng bạn vừa khuyên trong câu trả lời (ưu tiên sản phẩm đang có trong RAG/DB hiện tại). Chỉ bỏ qua tag này nếu bạn không tư vấn sản phẩm nào (ví dụ hỏi về đơn hàng).",
     ...(userAddressContext
       ? ["", "=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===", userAddressContext]
       : []),
@@ -370,8 +367,7 @@ async function generateGeminiRagReply(
   ];
 
   const mcpToolsCalled: string[] = [];
-  let capturedComparison: AgentCompareOffersResult | undefined;
-  let capturedOrder: AgentOrderSummary | undefined;
+  let capturedCreatedOrder: OrderSummary | undefined;
   const listedProductBatches: ProductSummary[][] = [];
 
   for (let round = 0; round < 5; round += 1) {
@@ -426,8 +422,7 @@ async function generateGeminiRagReply(
         text,
         modelUsed: activeModel,
         mcpToolsCalled,
-        comparison: capturedComparison,
-        agentOrder: capturedOrder,
+        createdOrder: capturedCreatedOrder,
         listedProducts: mergeInterleavedProducts(listedProductBatches),
         recommendedCardRefs,
       };
@@ -476,11 +471,11 @@ async function generateGeminiRagReply(
       const structured = (rpcRes.result as { structuredContent?: unknown } | undefined)
         ?.structuredContent;
 
-      if (toolName === "compare_offers" && structured) {
-        capturedComparison = structured as AgentCompareOffersResult;
-      } else if (toolName === "place_order_with_credits" && structured) {
-        const orderRes = structured as { order?: AgentOrderSummary };
-        if (orderRes.order) capturedOrder = orderRes.order;
+      if (
+        (toolName === "create_order" || toolName === "place_order_with_credits") &&
+        structured
+      ) {
+        capturedCreatedOrder = structured as OrderSummary;
       } else if (toolName === "list_products" && Array.isArray(structured)) {
         const items = structured as ProductSummary[];
         if (items.length > 0) {
@@ -588,20 +583,13 @@ export async function chatWithHerbalist(
       userId,
     );
 
-    const isAgentCommerceAction = Boolean(
-      geminiRes.comparison || geminiRes.agentOrder,
-    );
-    const finalSuggestedProducts = isAgentCommerceAction
-      ? geminiRes.comparison?.product
-        ? [geminiRes.comparison.product]
-        : []
-      : resolveSuggestedProductsFromReply({
-          replyText: geminiRes.text,
-          recommendedCardRefs: geminiRes.recommendedCardRefs,
-          activeCatalog,
-          ragProducts,
-          listedProducts: geminiRes.listedProducts,
-        });
+    const finalSuggestedProducts = resolveSuggestedProductsFromReply({
+      replyText: geminiRes.text,
+      recommendedCardRefs: geminiRes.recommendedCardRefs,
+      activeCatalog,
+      ragProducts,
+      listedProducts: geminiRes.listedProducts,
+    });
 
     const toolsTag =
       geminiRes.mcpToolsCalled.length > 0
@@ -618,10 +606,10 @@ export async function chatWithHerbalist(
     return {
       reply: geminiRes.text,
       suggestedProducts: finalSuggestedProducts,
+      createdOrderCode: geminiRes.createdOrder?.orderCode,
+      createdOrder: geminiRes.createdOrder,
       mcpToolUsed: `RAG (${ragMode})${toolsTag} + ${geminiRes.modelUsed}`,
       ragMode,
-      comparison: geminiRes.comparison,
-      agentOrder: geminiRes.agentOrder,
       mcpToolsCalled: geminiRes.mcpToolsCalled,
     };
   } catch (err) {
@@ -698,12 +686,14 @@ export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
         data = await getProductBySlug(String(args.slug ?? ""));
       } else if (toolName === "create_order") {
         const voucherCodeArg = args.voucherCode ?? args.voucher_code;
+        const pmRaw = args.paymentMethod;
+        const paymentMethod =
+          pmRaw === "CREDIT_WALLET" || pmRaw === "BANK_TRANSFER" ? pmRaw : "COD";
         const orderInput: CreateOrderInput = {
           customerName: String(args.customerName ?? ""),
           customerPhone: String(args.customerPhone ?? ""),
           shippingAddress: String(args.shippingAddress ?? ""),
-          paymentMethod:
-            args.paymentMethod === "BANK_TRANSFER" ? "BANK_TRANSFER" : "COD",
+          paymentMethod,
           items: Array.isArray(args.items)
             ? (args.items as Array<{ productId: string; quantity: number }>)
             : [],
@@ -718,27 +708,6 @@ export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
           String(args.orderCode ?? ""),
           String(args.phone ?? ""),
         );
-      } else if (toolName === "compare_offers") {
-        const prefRaw = typeof args.preference === "string" ? args.preference : undefined;
-        const validPrefs: AgentPreference[] = [
-          "balanced",
-          "cheapest",
-          "highest_trust",
-          "fastest",
-        ];
-        const preference = validPrefs.includes(prefRaw as AgentPreference)
-          ? (prefRaw as AgentPreference)
-          : undefined;
-        const minR = args.minRating ?? args.min_rating;
-        const maxT = args.maxTotalVnd ?? args.max_total_vnd ?? args.max_total_price;
-        data = await compareProductOffers(
-          String(args.productId ?? args.product_id ?? args.slug ?? ""),
-          {
-            preference,
-            minRating: minR != null ? Number(minR) : undefined,
-            maxTotalVnd: maxT != null ? Number(maxT) : undefined,
-          },
-        );
       } else if (toolName === "get_wallet_balance") {
         const uid = args.userId ?? args.user_id;
         data = await getWallet(typeof uid === "string" ? uid : undefined);
@@ -752,25 +721,48 @@ export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
         );
       } else if (toolName === "place_order_with_credits") {
         const uid = args.userId ?? args.user_id;
-        const idem = args.idempotencyKey ?? args.idempotency_key;
-        const reason = args.decisionReason ?? args.decision_reason;
         const voucherCodeArg = args.voucherCode ?? args.voucher_code;
-        data = await placeCreditOrder({
+        const itemsArg =
+          Array.isArray(args.items) && args.items.length > 0
+            ? (args.items as Array<{ productId: string; quantity: number }>)
+            : [
+                {
+                  productId: String(
+                    args.productId ?? args.product_id ?? args.slug ?? "",
+                  ),
+                  quantity: args.quantity != null ? Number(args.quantity) : 1,
+                },
+              ];
+        data = await createDirectWalletOrder({
           userId: typeof uid === "string" ? uid : undefined,
-          offerId: String(args.offerId ?? args.offer_id ?? ""),
-          quantity: args.quantity != null ? Number(args.quantity) : undefined,
-          idempotencyKey: typeof idem === "string" ? idem : undefined,
-          source: "MANUAL_CREDIT",
-          decisionReason: typeof reason === "string" ? reason : undefined,
+          items: itemsArg,
           voucherCode: typeof voucherCodeArg === "string" ? voucherCodeArg : undefined,
+          note: typeof args.note === "string" ? args.note : undefined,
+          channel: "AI MCP",
         });
       } else if (toolName === "validate_voucher") {
         const vCode = args.code ?? args.voucherCode ?? args.voucher_code;
-        const sub = args.subtotalVnd ?? args.subtotal_vnd ?? 0;
-        data = await previewVoucher(String(vCode ?? ""), Number(sub));
-      } else if (toolName === "get_decision_logs") {
-        const uid = args.userId ?? args.user_id;
-        data = await listAgentDecisionLogs(typeof uid === "string" ? uid : undefined);
+        const rawSub = args.subtotalVnd ?? args.subtotal_vnd;
+        let resolvedSub = Number(rawSub);
+        if (!Number.isFinite(resolvedSub) || resolvedSub <= 0) {
+          const qty = Math.max(1, Math.floor(Number(args.quantity ?? 1) || 1));
+          const productKey = String(
+            args.productId ?? args.product_id ?? args.slug ?? "",
+          ).trim();
+          if (productKey) {
+            const db = await getDb();
+            const prodRow = await db.get<{ price_vnd: number }>(
+              "SELECT price_vnd FROM products WHERE (id = ? OR slug = ?) AND is_active = 1",
+              productKey,
+              productKey,
+            );
+            if (prodRow) resolvedSub = prodRow.price_vnd * qty;
+          }
+          if (!Number.isFinite(resolvedSub) || resolvedSub < 0) {
+            resolvedSub = 0;
+          }
+        }
+        data = await previewVoucher(String(vCode ?? ""), resolvedSub);
       } else {
         await recordMcpLog(
           toolName || "unknown",

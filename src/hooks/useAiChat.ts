@@ -4,10 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCart, type CartItem } from "@/hooks/useCart";
 import { notifyAuthChanged } from "@/hooks/useSession";
 import type {
-  AgentCompareOffersResult,
-  AgentOrderSummary,
   AiChatResponse,
   ChatMessage,
+  CheckoutPaymentMethod,
   OrderSummary,
   ProductSummary,
 } from "@/types/domain";
@@ -16,10 +15,8 @@ export interface UiChatMessage extends ChatMessage {
   suggestedProducts?: ProductSummary[];
   mcpToolUsed?: string;
   createdOrderCode?: string;
+  createdOrder?: OrderSummary;
   isError?: boolean;
-  compareProductId?: string;
-  comparison?: AgentCompareOffersResult;
-  agentOrder?: AgentOrderSummary;
   mcpToolsCalled?: string[];
 }
 
@@ -35,7 +32,7 @@ const STORAGE_KEY = "qacw_ai_sessions_v1";
 const WELCOME_MESSAGE: UiChatMessage = {
   role: "assistant",
   content:
-    "Xin chào quý khách! Tôi là Trợ lý AI của NULLH2O Gear.\n\nBạn có thể hỏi tư vấn pad chuột theo sở thích (màu sắc, kích cỡ, phong cách setup, chơi game/văn phòng), so sánh giá giữa các shop hoặc đặt hàng nhanh ngay tại đây.",
+    "Xin chào quý khách! Tôi là Trợ lý AI của NULLH2O Gear.\n\nBạn có thể hỏi tư vấn pad chuột theo sở thích (màu sắc, kích cỡ, phong cách setup, chơi game/văn phòng), kiểm tra mã giảm giá hoặc đặt hàng trực tiếp tại shop ngay tại đây.",
 };
 
 function createFreshSession(): ChatSession {
@@ -171,13 +168,17 @@ export function useAiChat() {
         };
 
         if (res.ok && json.ok && json.data) {
+          if (json.data.createdOrder) {
+            recordRecentOrder(json.data.createdOrder);
+            notifyAuthChanged();
+          }
           appendMessage(targetId, {
             role: "assistant",
             content: json.data.reply,
             suggestedProducts: json.data.suggestedProducts,
             mcpToolUsed: json.data.mcpToolUsed,
-            comparison: json.data.comparison,
-            agentOrder: json.data.agentOrder,
+            createdOrderCode: json.data.createdOrderCode ?? json.data.createdOrder?.orderCode,
+            createdOrder: json.data.createdOrder,
             mcpToolsCalled: json.data.mcpToolsCalled,
           });
           return json.data;
@@ -212,6 +213,7 @@ export function useAiChat() {
       customerName: string;
       customerPhone: string;
       shippingAddress: string;
+      paymentMethod?: CheckoutPaymentMethod;
       note?: string;
       voucherCode?: string;
     }): Promise<{ ok: boolean; error?: string }> => {
@@ -231,7 +233,7 @@ export function useAiChat() {
               customerName: params.customerName,
               customerPhone: params.customerPhone,
               shippingAddress: params.shippingAddress,
-              paymentMethod: "COD",
+              paymentMethod: params.paymentMethod ?? "COD",
               note: params.note || "Đặt trực tiếp qua Trợ lý AI",
               voucherCode: params.voucherCode,
               items: params.items.map((i) => ({
@@ -268,6 +270,7 @@ export function useAiChat() {
           role: "assistant",
           content: json.data.reply,
           createdOrderCode: json.data.createdOrderCode,
+          createdOrder: json.data.createdOrder,
           mcpToolUsed: json.data.mcpToolUsed,
         });
         return { ok: true };
@@ -288,27 +291,6 @@ export function useAiChat() {
     [activeSession, appendMessage],
   );
 
-  const dismissMessageComparison = useCallback(
-    (messageIndex: number) => {
-      if (!activeSession) return;
-      const targetId = activeSession.id;
-      setSessions((prev) =>
-        prev.map((s) => {
-          if (s.id !== targetId) return s;
-          return {
-            ...s,
-            messages: s.messages.map((m, i) =>
-              i === messageIndex
-                ? { ...m, compareProductId: undefined, comparison: undefined }
-                : m,
-            ),
-          };
-        }),
-      );
-    },
-    [activeSession],
-  );
-
   return {
     sessions,
     activeSession,
@@ -320,6 +302,5 @@ export function useAiChat() {
     sendMessage,
     submitQuickOrder,
     injectAssistantNotice,
-    dismissMessageComparison,
   };
 }

@@ -698,6 +698,11 @@ export function AccountPortalIsland() {
                     <span className="text-sm font-semibold text-secondary">
                       {formatVnd(ord.totalVnd)}
                     </span>
+                    {ord.voucherCode && ord.discountVnd && ord.discountVnd > 0 ? (
+                      <span className="text-[11px] font-medium text-emerald-700">
+                        Voucher {ord.voucherCode} (-{formatVnd(ord.discountVnd)})
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               ))}

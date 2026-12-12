@@ -12,7 +12,10 @@ import {
   X,
 } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
-import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
+import {
+  VoucherCodeInput,
+  type VoucherCodeInputHandle,
+} from "@/components/features/VoucherCodeInput";
 import { useAiChat } from "@/hooks/useAiChat";
 import { useCart, type CartItem } from "@/hooks/useCart";
 import {
@@ -21,7 +24,11 @@ import {
   useSession,
 } from "@/hooks/useSession";
 import { formatVnd } from "@/lib/format";
-import type { ProductSummary, VoucherPreviewResult } from "@/types/domain";
+import type {
+  CheckoutPaymentMethod,
+  ProductSummary,
+  VoucherPreviewResult,
+} from "@/types/domain";
 
 export function AiChatDrawerIsland() {
   const pathname = usePathname();
@@ -47,8 +54,10 @@ export function AiChatDrawerIsland() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>("COD");
   const [note, setNote] = useState("");
   const [orderVoucher, setOrderVoucher] = useState<VoucherPreviewResult | null>(null);
+  const voucherRef = useRef<VoucherCodeInputHandle>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -126,13 +135,21 @@ export function AiChatDrawerIsland() {
     e.preventDefault();
     if (!orderFormItems) return;
     setOrderError(null);
+    const vCheck = await voucherRef.current?.ensureApplied();
+    if (vCheck && !vCheck.ok) {
+      setOrderError(vCheck.error || "Mã voucher không hợp lệ.");
+      return;
+    }
+    const verifiedVoucherCode =
+      vCheck?.preview?.voucher.code ?? orderVoucher?.voucher.code;
     const res = await submitQuickOrder({
       items: orderFormItems,
       customerName,
       customerPhone,
       shippingAddress,
+      paymentMethod,
       note,
-      voucherCode: orderVoucher?.voucher.code,
+      voucherCode: verifiedVoucherCode,
     });
     if (!res.ok) {
       setOrderError(res.error || "Tạo đơn thất bại.");
@@ -340,6 +357,19 @@ export function AiChatDrawerIsland() {
                     setCustomerPhone(addr.phone);
                   }}
                 />
+                <select
+                  value={paymentMethod}
+                  onChange={(e) =>
+                    setPaymentMethod(e.target.value as CheckoutPaymentMethod)
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-white/15 bg-[#131314] text-white outline-none focus:border-white/35"
+                >
+                  <option value="COD">Thanh toán khi nhận hàng (COD)</option>
+                  <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+                  {session.authenticated && (
+                    <option value="CREDIT_WALLET">Thanh toán bằng Ví Credit NULLH2O</option>
+                  )}
+                </select>
                 <input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
@@ -358,6 +388,7 @@ export function AiChatDrawerIsland() {
                   return (
                     <div className="space-y-2">
                       <VoucherCodeInput
+                        ref={voucherRef}
                         theme="dark"
                         subtotalVnd={orderSubtotalVnd}
                         applied={orderVoucher}

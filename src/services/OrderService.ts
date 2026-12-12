@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { getDb, withTransaction } from "@/db/database";
 import { ServiceError } from "@/lib/errors";
-import { isValidVnPhone, maskPhone, normalizePhone } from "@/lib/format";
+import { formatVnd, isValidVnPhone, maskPhone, normalizePhone } from "@/lib/format";
 import { buildZaloConsultationUrl } from "@/lib/zalo";
 import { saveAddressIfNotExistsInTx } from "@/services/AuthService";
 import { redeemVoucherInTx } from "@/services/VoucherService";
@@ -30,12 +30,23 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
   const customerName = input.customerName?.trim() ?? "";
   const customerPhone = input.customerPhone?.trim() ?? "";
   const shippingAddress = input.shippingAddress?.trim() ?? "";
+  const isCreditWallet = input.paymentMethod === "CREDIT_WALLET";
   const paymentMethod: PaymentMethod =
-    input.paymentMethod === "BANK_TRANSFER" ? "BANK_TRANSFER" : "COD";
+    isCreditWallet || input.paymentMethod === "BANK_TRANSFER"
+      ? "BANK_TRANSFER"
+      : "COD";
   const channel: OrderChannel =
     input.channel === "Zalo" || input.channel === "AI MCP" ? input.channel : "Web";
   const note = input.note?.trim() ?? "";
+  const cleanUserId = input.userId?.trim() || undefined;
 
+  if (isCreditWallet && !cleanUserId) {
+    throw new ServiceError(
+      "UNAUTHORIZED",
+      "Vui lòng đăng nhập tài khoản để thanh toán bằng Ví Credit.",
+      401,
+    );
+  }
   if (!customerName || customerName.length < 2) {
     throw new ServiceError("VALIDATION_ERROR", "Vui lòng nhập họ tên người nhận.", 400);
   }
@@ -135,12 +146,64 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
       appliedVoucherCode = redeemed.voucher.code;
     }
     const totalVnd = Math.max(0, subtotalVnd - discountVnd);
-    const finalNote = appliedVoucherCode
-      ? `${note ? `${note} · ` : ""}[Voucher ${appliedVoucherCode}: giảm ${discountVnd.toLocaleString("vi-VN")} ₫]`
-      : note;
+    const voucherTag = appliedVoucherCode
+      ? `[Voucher ${appliedVoucherCode}: giảm ${discountVnd.toLocaleString("vi-VN")} ₫]`
+      : "";
+    const walletTag = isCreditWallet ? "[Ví Credit NULLH2O]" : "";
+    const finalNote = [walletTag, note, voucherTag].filter(Boolean).join(" · ");
     const cleanPhone = normalizePhone(customerPhone);
-    const paymentStatus: PaymentStatus = "unpaid";
-    const orderStatus: OrderStatus = "new";
+    let paymentStatus: PaymentStatus = "unpaid";
+    let orderStatus: OrderStatus = "new";
+    let walletBalanceVnd: number | undefined;
+
+    if (isCreditWallet && cleanUserId) {
+      const walletRow = await db.get<{ balance_vnd: number }>(
+        "SELECT balance_vnd FROM agent_wallets WHERE user_id = ?",
+        cleanUserId,
+      );
+      const currentBalance = walletRow?.balance_vnd ?? 0;
+      if (currentBalance < totalVnd) {
+        throw new ServiceError(
+          "INSUFFICIENT_CREDIT",
+          `Số dư ví Credit (${formatVnd(currentBalance)}) không đủ để thanh toán ${formatVnd(totalVnd)}.`,
+          409,
+        );
+      }
+
+      const newBalance = currentBalance - totalVnd;
+      if (walletRow) {
+        await db.run(
+          "UPDATE agent_wallets SET balance_vnd = ?, updated_at = ? WHERE user_id = ?",
+          newBalance,
+          now,
+          cleanUserId,
+        );
+      } else {
+        await db.run(
+          "INSERT INTO agent_wallets (user_id, balance_vnd, updated_at) VALUES (?, ?, ?)",
+          cleanUserId,
+          newBalance,
+          now,
+        );
+      }
+
+      await db.run(
+        `INSERT INTO agent_credit_transactions (
+          id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
+        ) VALUES (?, ?, ?, 'DEBIT', ?, ?, ?, ?)`,
+        `txn-${crypto.randomUUID().slice(0, 8)}`,
+        cleanUserId,
+        -totalVnd,
+        newBalance,
+        orderId,
+        `Thanh toán đơn ${orderCode} (${itemsSummary})`,
+        now,
+      );
+
+      paymentStatus = "paid";
+      orderStatus = "confirmed";
+      walletBalanceVnd = newBalance;
+    }
 
     await db.run(
       `INSERT INTO orders (
@@ -150,7 +213,7 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       orderId,
       orderCode,
-      input.userId ?? null,
+      cleanUserId ?? null,
       channel,
       customerName,
       cleanPhone,
@@ -184,9 +247,9 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
       );
     }
 
-    if (input.userId) {
+    if (cleanUserId) {
       await saveAddressIfNotExistsInTx(db, {
-        userId: input.userId,
+        userId: cleanUserId,
         recipientName: customerName,
         phone: cleanPhone,
         shippingAddress,
@@ -211,7 +274,91 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
       note: finalNote,
       createdAt: now,
       updatedAt: now,
+      ...(walletBalanceVnd !== undefined ? { walletBalanceVnd } : {}),
     };
+  });
+}
+
+export async function createDirectWalletOrder(input: {
+  userId?: string;
+  items: Array<{ productId: string; quantity: number }>;
+  voucherCode?: string;
+  note?: string;
+  channel?: OrderChannel;
+}): Promise<OrderSummary> {
+  const cleanUid = input.userId?.trim();
+  if (!cleanUid) {
+    throw new ServiceError(
+      "UNAUTHORIZED",
+      "Vui lòng đăng nhập tài khoản để thanh toán bằng Ví Credit.",
+      401,
+    );
+  }
+
+  const db = await getDb();
+  const userRow = await db.get<{
+    id: string;
+    display_name: string;
+    phone: string;
+    shipping_address: string;
+  }>("SELECT id, display_name, phone, shipping_address FROM users WHERE id = ?", cleanUid);
+
+  if (!userRow) {
+    throw new ServiceError(
+      "UNAUTHORIZED",
+      "Không tìm thấy tài khoản khách hàng. Vui lòng đăng nhập lại trước khi mua bằng Ví Credit.",
+      401,
+    );
+  }
+
+  const defaultAddr = await db.get<{
+    recipient_name: string;
+    phone: string;
+    full_address: string;
+  }>(
+    `SELECT recipient_name, phone, full_address
+     FROM user_addresses
+     WHERE user_id = ?
+     ORDER BY is_default DESC, updated_at DESC, created_at DESC
+     LIMIT 1`,
+    userRow.id,
+  );
+
+  const customerName =
+    (defaultAddr?.recipient_name || userRow.display_name || "").trim() || "Khách hàng";
+  const customerPhone = (defaultAddr?.phone || userRow.phone || "").trim();
+  const shippingAddress = (
+    defaultAddr?.full_address ||
+    userRow.shipping_address ||
+    ""
+  ).trim();
+
+  if (!customerPhone) {
+    throw new ServiceError(
+      "PROFILE_PHONE_REQUIRED",
+      "Tài khoản chưa có Số điện thoại nhận hàng. Vui lòng cập nhật Số điện thoại và Địa chỉ trong Trang cá nhân (/tai-khoan) trước khi đặt mua bằng Ví Credit.",
+      400,
+    );
+  }
+
+  if (!shippingAddress) {
+    throw new ServiceError(
+      "PROFILE_ADDRESS_REQUIRED",
+      "Tài khoản chưa có Địa chỉ nhận hàng. Vui lòng cập nhật Địa chỉ trong Trang cá nhân (/tai-khoan) trước khi đặt mua bằng Ví Credit.",
+      400,
+    );
+  }
+
+  return createOrder({
+    customerName,
+    customerPhone,
+    shippingAddress,
+    paymentMethod: "CREDIT_WALLET",
+    items: input.items,
+    channel: input.channel ?? "AI MCP",
+    note: input.note?.trim() || "Đặt trực tiếp qua Trợ lý AI",
+    userId: cleanUid,
+    voucherCode: input.voucherCode,
   });
 }
 

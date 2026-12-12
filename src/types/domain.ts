@@ -49,6 +49,7 @@ export type ProductCategory = "Pad Mini";
 
 export type OrderChannel = "Web" | "Zalo" | "AI MCP";
 export type PaymentMethod = "COD" | "BANK_TRANSFER";
+export type CheckoutPaymentMethod = PaymentMethod | "CREDIT_WALLET";
 export type PaymentStatus = "unpaid" | "deposit_500k" | "paid";
 export type OrderStatus = "new" | "confirmed" | "shipping" | "completed" | "cancelled";
 
@@ -109,7 +110,7 @@ export interface CreateOrderInput {
   customerName: string;
   customerPhone: string;
   shippingAddress: string;
-  paymentMethod: PaymentMethod;
+  paymentMethod: CheckoutPaymentMethod;
   items: OrderItemInput[];
   channel?: OrderChannel;
   note?: string;
@@ -135,6 +136,7 @@ export interface OrderSummary {
   note: string;
   createdAt: string;
   updatedAt: string;
+  walletBalanceVnd?: number;
 }
 
 export interface OrderPublicStatus {
@@ -201,7 +203,7 @@ export interface AiQuickOrderInput {
   customerName: string;
   customerPhone: string;
   shippingAddress: string;
-  paymentMethod?: PaymentMethod;
+  paymentMethod?: CheckoutPaymentMethod;
   note?: string;
   items: OrderItemInput[];
   voucherCode?: string;

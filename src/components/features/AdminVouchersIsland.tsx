@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { formatVnd } from "@/lib/format";
+import { hasConfusableVoucherChars } from "@/lib/voucher-calc";
 import type { VoucherDiscountType, VoucherItem } from "@/types/domain";
 
 interface VoucherStats {
@@ -14,12 +15,12 @@ interface VoucherStats {
 
 const EMPTY_FORM = {
   code: "",
-  prefix: "TSBC",
+  prefix: "NULLH2O",
   title: "",
   discountType: "FIXED" as VoucherDiscountType,
-  discountValue: 100000,
-  maxDiscountVnd: 300000,
-  minOrderVnd: 500000,
+  discountValue: 15000,
+  maxDiscountVnd: 60000,
+  minOrderVnd: 50000,
   expiresAt: "",
   note: "",
 };
@@ -400,7 +401,7 @@ export function AdminVouchersIsland() {
               <span>Tạo / Sinh Voucher Mới</span>
             </h3>
             <p className="text-[11px] text-on-surface-variant mt-1">
-              Mỗi voucher được sinh ra chỉ áp dụng giảm giá <strong>1 lần duy nhất</strong> trên Web, Chat AI hoặc Mua bằng Credit.
+              Mỗi voucher được sinh ra chỉ áp dụng giảm giá <strong>1 lần duy nhất</strong> trên Web, Giỏ hàng và Trợ lý AI.
             </p>
           </div>
 
@@ -443,9 +444,14 @@ export function AdminVouchersIsland() {
               <input
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                placeholder="VD: TSBC-TET2026 (hoặc bỏ trống)"
+                placeholder="VD: NULLH2O-TET2026 (hoặc bỏ trống)"
                 className="w-full px-3 py-2 rounded border border-outline-variant/60 font-mono uppercase"
               />
+              {form.code.trim() && hasConfusableVoucherChars(form.code) ? (
+                <span className="block text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                  Lưu ý: Mã có chứa ký tự dễ nhầm lẫn (0/O hoặc 1/I) — kiểm tra kỹ tránh nhầm NULLH2O (chữ O) với số 0.
+                </span>
+              ) : null}
             </label>
 
             {!form.code.trim() && (
@@ -480,7 +486,7 @@ export function AdminVouchersIsland() {
                     setForm({
                       ...form,
                       discountType: nextType,
-                      discountValue: nextType === "PERCENT" ? 15 : 100000,
+                      discountValue: nextType === "PERCENT" ? 15 : 15000,
                     });
                   }}
                   className="w-full px-3 py-2 rounded border border-outline-variant/60"
@@ -499,7 +505,7 @@ export function AdminVouchersIsland() {
                   type="number"
                   min={form.discountType === "PERCENT" ? 1 : 1000}
                   max={form.discountType === "PERCENT" ? 100 : undefined}
-                  step={form.discountType === "PERCENT" ? 1 : 10000}
+                  step={form.discountType === "PERCENT" ? 1 : 1000}
                   value={form.discountValue}
                   onChange={(e) =>
                     setForm({ ...form, discountValue: Number(e.target.value) || 0 })
@@ -533,7 +539,7 @@ export function AdminVouchersIsland() {
                 <input
                   type="number"
                   min={0}
-                  step={50000}
+                  step={10000}
                   value={form.minOrderVnd}
                   onChange={(e) =>
                     setForm({ ...form, minOrderVnd: Number(e.target.value) || 0 })
