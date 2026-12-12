@@ -13,6 +13,7 @@ import {
   createDirectWalletOrder,
   createOrder,
   lookupOrderPublic,
+  prepareOrderDraft,
 } from "@/services/OrderService";
 import { previewVoucher } from "@/services/VoucherService";
 import {
@@ -21,8 +22,10 @@ import {
 } from "@/services/AgentCommerceService";
 import type {
   AiChatResponse,
+  AiOrderDraft,
   AiQuickOrderInput,
   ChatMessage,
+  CheckoutPaymentMethod,
   CreateOrderInput,
   OrderSummary,
   ProductSummary,
@@ -33,8 +36,7 @@ const CHAT_ENABLED_TOOL_NAMES = new Set([
   "get_product",
   "validate_voucher",
   "get_wallet_balance",
-  "create_order",
-  "place_order_with_credits",
+  "prepare_order_draft",
   "lookup_order",
 ]);
 
@@ -234,6 +236,7 @@ interface GeminiToolExecResult {
   modelUsed: string;
   mcpToolsCalled: string[];
   createdOrder?: OrderSummary;
+  orderDraft?: AiOrderDraft;
   listedProducts?: ProductSummary[];
   recommendedCardRefs: string[];
 }
@@ -339,10 +342,11 @@ async function generateGeminiRagReply(
     "1. CHỈ tư vấn dựa trên NGỮ CẢNH SẢN PHẨM THẬT của shop NULLH2O từ RAG DB, lịch sử hội thoại (`[Sản phẩm đã gợi ý: ...]`) hoặc kết quả gọi MCP tools (`list_products`, `get_product`, `validate_voucher`, `get_wallet_balance`, `create_order`, `place_order_with_credits`, `lookup_order`). Tuyệt đối KHÔNG bịa đặt sản phẩm, KHÔNG nhắc tới shop khác hay phí ship giả lập.",
     "2. Báo đúng giá niêm yết thật của NULLH2O bằng VND (ví dụ: 55.000 ₫, 15.000 ₫), nêu rõ kích cỡ, chất liệu, màu sắc/họa tiết, tồn kho thật và câu trả lời đầy đủ, KHÔNG cắt cụt ý.",
     "3. TƯ VẤN THEO SỞ THÍCH & ĐỌC KỸ LỊCH SỬ HỘI THOẠI: Nếu khách mô tả gu/sở thích (màu nền xanh/cam/hồng, con vật mèo/hổ/corgi, phong cách cute/chibi/tối giản, kích cỡ Pad Mini 18x22 / 26x21, hoặc giới thiệu sang trang /pad-custom cho size 20x20 giá 55.000 đ và 24x20 giá 60.000 đ), hãy đối chiếu đúng sản phẩm phù hợp nhất trong RAG/DB (`list_products` hoặc `get_product` nếu cần xem thêm). Nếu khách nhắc tới sản phẩm ở lượt trước (ví dụ: 'mẫu 55000', 'đặt mẫu này'), hãy lấy đúng `id` sản phẩm từ `[Sản phẩm đã gợi ý: ...]`.",
-    "4. VOUCHER & ĐẶT HÀNG TRỰC TIẾP TẠI SHOP NULLH2O:",
-    "   - Nếu khách nhập mã voucher khi hỏi mua hoặc đặt hàng: HÃY GỌI NGAY `validate_voucher` (truyền `code` kèm `productId` + `quantity`, hoặc `subtotalVnd = giá niêm yết × số lượng`) để kiểm tra hợp lệ và mức giảm thật, rồi truyền `voucherCode` vào `create_order` hoặc `place_order_with_credits` (mỗi voucher chỉ dùng 1 lần).",
-    "   - Đặt COD / Chuyển khoản: Khi khách xác nhận đặt mua và đã có đủ Tên người nhận, Số điện thoại hợp lệ (9-12 số) và Địa chỉ giao hàng (lấy từ `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` nếu đã đăng nhập, hoặc khách cung cấp), hãy gọi `create_order` (`paymentMethod: 'COD'` hoặc `'BANK_TRANSFER'`). Nếu thiếu thông tin nhận hàng, hãy hỏi bổ sung hoặc mời khách bấm nút **Đặt ngay** trên thẻ sản phẩm.",
-    "   - Thanh toán bằng Ví Credit NULLH2O: Chỉ tài khoản ĐÃ ĐĂNG NHẬP (có `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===` và đã có SĐT + Địa chỉ trong Trang cá nhân `/tai-khoan`) mới dùng được Ví Credit. Khi khách hỏi số dư ví hãy gọi `get_wallet_balance`; khi khách xác nhận đặt mua bằng Ví Credit, hãy gọi `place_order_with_credits` với `items: [{ productId, quantity }]` (hoặc `productId` + `quantity`) và `voucherCode` (nếu có) — hệ thống sẽ tính đúng theo giá niêm yết thật của NULLH2O (trừ voucher nếu có), không cộng phí ship giả lập. Nếu khách chưa đăng nhập, hướng dẫn đăng nhập tại `/tai-khoan` hoặc đặt COD/Chuyển khoản.",
+    "4. VOUCHER & LÊN ĐƠN XÁC NHẬN 2 BƯỚC (BẮT BUỘC):",
+    "   - Nếu khách nhập mã voucher khi hỏi mua hoặc đặt hàng: HÃY GỌI NGAY `validate_voucher` (truyền `code` kèm `productId` + `quantity`, hoặc `subtotalVnd = giá niêm yết × số lượng`) để kiểm tra hợp lệ và mức giảm thật.",
+    "   - KHI KHÁCH MUỐN ĐẶT HÀNG / LÊN ĐƠN (dù là COD, Chuyển khoản hay Ví Credit): TUYỆT ĐỐI KHÔNG tự nói là đã chốt đơn hay đã trừ tiền! Thay vào đó, HÃY GỌI NGAY `prepare_order_draft` (truyền `productId` hoặc `items`, `quantity`, `paymentMethod`: 'COD' | 'BANK_TRANSFER' | 'CREDIT_WALLET', `voucherCode` nếu có, và thông tin nhận hàng nếu khách nêu).",
+    "   - `prepare_order_draft` sẽ tạo ra **Thẻ Xác Nhận Đơn Hàng** ngay bên dưới để khách tự kiểm tra lại sản phẩm, giá tiền, voucher, số dư ví, điền/sửa địa chỉ và **tự bấm nút Xác nhận đặt hàng**.",
+    "   - Nếu khách hỏi số dư Ví Credit, gọi `get_wallet_balance`. Chỉ tài khoản ĐÃ ĐĂNG NHẬP (có `=== NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP ===`) mới dùng được Ví Credit; nếu chưa đăng nhập, hướng dẫn đăng nhập tại `/tai-khoan` hoặc chọn COD/Chuyển khoản.",
     "5. Nếu khách muốn tra cứu đơn hàng đã mua, hãy gọi `lookup_order` (khi có mã đơn và SĐT) hoặc hướng dẫn vào trang Tài khoản cá nhân (`/tai-khoan`) / Tra cứu (`/tra-cuu`).",
     "6. Nếu khách hỏi về địa chỉ giao hàng đã lưu của họ, chỉ trả lời đúng theo NGỮ CẢNH KHÁCH HÀNG ĐANG ĐĂNG NHẬP bên dưới.",
     "7. Trả lời bằng tiếng Việt trang nhã, rõ ràng, mạch lạc.",
@@ -368,6 +372,7 @@ async function generateGeminiRagReply(
 
   const mcpToolsCalled: string[] = [];
   let capturedCreatedOrder: OrderSummary | undefined;
+  let capturedOrderDraft: AiOrderDraft | undefined;
   const listedProductBatches: ProductSummary[][] = [];
 
   for (let round = 0; round < 5; round += 1) {
@@ -423,6 +428,7 @@ async function generateGeminiRagReply(
         modelUsed: activeModel,
         mcpToolsCalled,
         createdOrder: capturedCreatedOrder,
+        orderDraft: capturedOrderDraft,
         listedProducts: mergeInterleavedProducts(listedProductBatches),
         recommendedCardRefs,
       };
@@ -437,6 +443,17 @@ async function generateGeminiRagReply(
     const responseParts: GeminiPart[] = [];
     for (const fcPart of functionCallParts) {
       const toolName = fcPart.functionCall.name;
+      if (!CHAT_ENABLED_TOOL_NAMES.has(toolName)) {
+        responseParts.push({
+          functionResponse: {
+            name: toolName,
+            response: {
+              error: `Công cụ ${toolName} không được gọi trực tiếp trong chat. Hãy gọi prepare_order_draft để tạo thẻ xác nhận cho khách tự bấm chốt đơn.`,
+            },
+          },
+        });
+        continue;
+      }
       const rawArgs = fcPart.functionCall.args ?? {};
       const toolArgs: Record<string, unknown> = { ...rawArgs };
       if (userId) {
@@ -471,7 +488,9 @@ async function generateGeminiRagReply(
       const structured = (rpcRes.result as { structuredContent?: unknown } | undefined)
         ?.structuredContent;
 
-      if (
+      if (toolName === "prepare_order_draft" && structured) {
+        capturedOrderDraft = structured as AiOrderDraft;
+      } else if (
         (toolName === "create_order" || toolName === "place_order_with_credits") &&
         structured
       ) {
@@ -608,6 +627,7 @@ export async function chatWithHerbalist(
       suggestedProducts: finalSuggestedProducts,
       createdOrderCode: geminiRes.createdOrder?.orderCode,
       createdOrder: geminiRes.createdOrder,
+      orderDraft: geminiRes.orderDraft,
       mcpToolUsed: `RAG (${ragMode})${toolsTag} + ${geminiRes.modelUsed}`,
       ragMode,
       mcpToolsCalled: geminiRes.mcpToolsCalled,
@@ -684,6 +704,33 @@ export async function handleMcpJsonRpc(req: JsonRpcRequest): Promise<{
         });
       } else if (toolName === "get_product") {
         data = await getProductBySlug(String(args.slug ?? ""));
+      } else if (toolName === "prepare_order_draft") {
+        const uid = args.userId ?? args.user_id;
+        const voucherCodeArg = args.voucherCode ?? args.voucher_code;
+        const pmRaw = args.paymentMethod ?? args.payment_method;
+        const paymentMethod: CheckoutPaymentMethod =
+          pmRaw === "CREDIT_WALLET" || pmRaw === "BANK_TRANSFER" ? pmRaw : "COD";
+        const itemsArg =
+          Array.isArray(args.items) && args.items.length > 0
+            ? (args.items as Array<{ productId: string; quantity: number }>)
+            : [
+                {
+                  productId: String(
+                    args.productId ?? args.product_id ?? args.slug ?? "",
+                  ),
+                  quantity: args.quantity != null ? Number(args.quantity) : 1,
+                },
+              ];
+        data = await prepareOrderDraft({
+          userId: typeof uid === "string" ? uid : undefined,
+          items: itemsArg,
+          paymentMethod,
+          voucherCode: typeof voucherCodeArg === "string" ? voucherCodeArg : undefined,
+          customerName: typeof args.customerName === "string" ? args.customerName : undefined,
+          customerPhone: typeof args.customerPhone === "string" ? args.customerPhone : undefined,
+          shippingAddress: typeof args.shippingAddress === "string" ? args.shippingAddress : undefined,
+          note: typeof args.note === "string" ? args.note : undefined,
+        });
       } else if (toolName === "create_order") {
         const voucherCodeArg = args.voucherCode ?? args.voucher_code;
         const pmRaw = args.paymentMethod;

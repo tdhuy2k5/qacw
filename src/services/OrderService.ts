@@ -1,11 +1,14 @@
 import crypto from "node:crypto";
-import { getDb, withTransaction } from "@/db/database";
+import { type AppDb, getDb, withTransaction } from "@/db/database";
 import { ServiceError } from "@/lib/errors";
 import { formatVnd, isValidVnPhone, maskPhone, normalizePhone } from "@/lib/format";
 import { buildZaloConsultationUrl } from "@/lib/zalo";
 import { saveAddressIfNotExistsInTx } from "@/services/AuthService";
-import { redeemVoucherInTx } from "@/services/VoucherService";
+import { previewVoucher, redeemVoucherInTx } from "@/services/VoucherService";
 import type {
+  AiOrderDraft,
+  AiOrderDraftItem,
+  CheckoutPaymentMethod,
   CreateOrderInput,
   OrderChannel,
   OrderPublicStatus,
@@ -279,6 +282,156 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderSummary
   });
 }
 
+export async function prepareOrderDraft(input: {
+  userId?: string;
+  items: Array<{ productId: string; quantity: number }>;
+  paymentMethod?: CheckoutPaymentMethod;
+  voucherCode?: string;
+  customerName?: string;
+  customerPhone?: string;
+  shippingAddress?: string;
+  note?: string;
+}): Promise<AiOrderDraft> {
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new ServiceError("VALIDATION_ERROR", "Vui lòng chọn ít nhất 1 sản phẩm.", 400);
+  }
+
+  const db = await getDb();
+  const resolvedItems: AiOrderDraftItem[] = [];
+
+  for (const reqItem of input.items) {
+    const qty = Math.max(1, Math.floor(Number(reqItem.quantity) || 1));
+    const key = String(reqItem.productId ?? "").trim();
+    if (!key) {
+      throw new ServiceError("VALIDATION_ERROR", "Thiếu mã sản phẩm.", 400);
+    }
+
+    const prod = await db.get<{
+      id: string;
+      slug: string;
+      name: string;
+      price_vnd: number;
+      primary_image: string;
+      stock: number;
+      is_active: number;
+    }>(
+      "SELECT id, slug, name, price_vnd, primary_image, stock, is_active FROM products WHERE id = ? OR slug = ?",
+      key,
+      key,
+    );
+
+    if (!prod || prod.is_active !== 1) {
+      throw new ServiceError("PRODUCT_NOT_FOUND", `Không tìm thấy sản phẩm "${key}".`, 404);
+    }
+    if (prod.stock < qty) {
+      throw new ServiceError(
+        "OUT_OF_STOCK",
+        `Sản phẩm "${prod.name}" chỉ còn ${prod.stock} trong kho.`,
+        409,
+      );
+    }
+
+    resolvedItems.push({
+      productId: prod.id,
+      slug: prod.slug,
+      name: prod.name,
+      unitPriceVnd: prod.price_vnd,
+      quantity: qty,
+      subtotalVnd: prod.price_vnd * qty,
+      primaryImage: prod.primary_image,
+    });
+  }
+
+  const subtotalVnd = resolvedItems.reduce((sum, i) => sum + i.subtotalVnd, 0);
+  let voucherCode: string | null = null;
+  let discountVnd = 0;
+
+  if (input.voucherCode?.trim()) {
+    const preview = await previewVoucher(input.voucherCode, subtotalVnd);
+    voucherCode = preview.voucher.code;
+    discountVnd = preview.discountVnd;
+  }
+
+  const totalVnd = Math.max(0, subtotalVnd - discountVnd);
+  const paymentMethod: CheckoutPaymentMethod =
+    input.paymentMethod === "CREDIT_WALLET" || input.paymentMethod === "BANK_TRANSFER"
+      ? input.paymentMethod
+      : "COD";
+
+  let customerName = (input.customerName ?? "").trim();
+  let customerPhone = (input.customerPhone ?? "").trim();
+  let shippingAddress = (input.shippingAddress ?? "").trim();
+  let walletBalanceVnd: number | undefined;
+  let walletSufficient: boolean | undefined;
+
+  const cleanUid = input.userId?.trim();
+  if (cleanUid) {
+    const userRow = await db.get<{
+      id: string;
+      display_name: string;
+      phone: string;
+      shipping_address: string;
+    }>("SELECT id, display_name, phone, shipping_address FROM users WHERE id = ?", cleanUid);
+
+    if (userRow) {
+      const defaultAddr = await db.get<{
+        recipient_name: string;
+        phone: string;
+        full_address: string;
+      }>(
+        `SELECT recipient_name, phone, full_address
+         FROM user_addresses
+         WHERE user_id = ?
+         ORDER BY is_default DESC, updated_at DESC, created_at DESC
+         LIMIT 1`,
+        userRow.id,
+      );
+      if (!customerName) {
+        customerName = (defaultAddr?.recipient_name || userRow.display_name || "").trim();
+      }
+      if (!customerPhone) {
+        customerPhone = (defaultAddr?.phone || userRow.phone || "").trim();
+      }
+      if (!shippingAddress) {
+        shippingAddress = (defaultAddr?.full_address || userRow.shipping_address || "").trim();
+      }
+    }
+
+    const walletRow = await db.get<{ balance_vnd: number }>(
+      "SELECT balance_vnd FROM agent_wallets WHERE user_id = ?",
+      cleanUid,
+    );
+    walletBalanceVnd = walletRow?.balance_vnd ?? 0;
+    walletSufficient = walletBalanceVnd >= totalVnd;
+  } else if (paymentMethod === "CREDIT_WALLET") {
+    throw new ServiceError(
+      "UNAUTHORIZED",
+      "Vui lòng đăng nhập tài khoản để sử dụng Ví Credit.",
+      401,
+    );
+  }
+
+  const missingFields: string[] = [];
+  if (!customerName || customerName.length < 2) missingFields.push("Họ tên người nhận");
+  if (!isValidVnPhone(customerPhone)) missingFields.push("Số điện thoại hợp lệ");
+  if (!shippingAddress || shippingAddress.length < 5) missingFields.push("Địa chỉ giao hàng");
+
+  return {
+    items: resolvedItems,
+    subtotalVnd,
+    voucherCode,
+    discountVnd,
+    totalVnd,
+    paymentMethod,
+    customerName,
+    customerPhone,
+    shippingAddress,
+    note: (input.note ?? "").trim(),
+    ...(walletBalanceVnd !== undefined ? { walletBalanceVnd, walletSufficient } : {}),
+    missingFields,
+  };
+}
+
 export async function createDirectWalletOrder(input: {
   userId?: string;
   items: Array<{ productId: string; quantity: number }>;
@@ -442,4 +595,265 @@ export async function lookupOrderPublic(
       subtotalVnd: i.subtotal_vnd,
     })),
   };
+}
+
+
+export interface CancelableOrderRecord {
+  id: string;
+  order_code: string;
+  user_id?: string | null;
+  total_vnd: number;
+  voucher_code?: string | null;
+  payment_status: PaymentStatus;
+  order_status: OrderStatus;
+  note: string;
+}
+
+/**
+ * Hoàn tồn kho, mở lại voucher và hoàn tiền Ví Credit (nếu đã thanh toán bằng Ví) khi hủy đơn.
+ */
+export async function cancelOrderSideEffectsInTx(
+  db: AppDb,
+  existing: CancelableOrderRecord,
+  options?: {
+    paymentStatusOverride?: PaymentStatus;
+    cancelTag?: string;
+    now?: string;
+  },
+): Promise<{
+  nextPaymentStatus: PaymentStatus;
+  nextNote: string;
+  refundedVnd: number;
+}> {
+  let nextPaymentStatus: PaymentStatus =
+    options?.paymentStatusOverride ?? existing.payment_status;
+  let nextNote = existing.note;
+  let refundedVnd = 0;
+
+  if (existing.order_status === "cancelled") {
+    return { nextPaymentStatus, nextNote, refundedVnd };
+  }
+
+  const now = options?.now ?? new Date().toISOString();
+
+  // 1. Hoàn lại tồn kho sản phẩm trong đơn
+  const orderItems = await db.all<{ product_id: string; quantity: number }>(
+    "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
+    existing.id,
+  );
+  for (const item of orderItems) {
+    await db.run(
+      "UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?",
+      item.quantity,
+      now,
+      item.product_id,
+    );
+  }
+
+  // 2. Mở lại voucher nếu đơn có gắn voucher
+  if (existing.voucher_code) {
+    await db.run(
+      `UPDATE vouchers
+       SET is_used = 0, used_by_user_id = NULL, used_order_code = NULL, used_at = NULL, updated_at = ?
+       WHERE UPPER(code) = UPPER(?) AND used_order_code = ?`,
+      now,
+      existing.voucher_code,
+      existing.order_code,
+    );
+  }
+
+  // 3. Hoàn tiền Ví Credit nếu đơn từng thanh toán bằng Ví Credit
+  const isCreditOrder =
+    existing.payment_status === "paid" &&
+    (existing.note.includes("[Ví Credit NULLH2O]") ||
+      existing.note.includes("[Agent Credit")) &&
+    !existing.note.includes("[Đã hoàn Ví Credit]");
+
+  if (isCreditOrder && existing.user_id && existing.total_vnd > 0) {
+    const alreadyRefunded = await db.get(
+      "SELECT 1 FROM agent_credit_transactions WHERE reference_id = ? AND type = 'REFUND'",
+      existing.id,
+    );
+    if (!alreadyRefunded) {
+      const walletRow = await db.get<{ balance_vnd: number }>(
+        "SELECT balance_vnd FROM agent_wallets WHERE user_id = ?",
+        existing.user_id,
+      );
+      const nextBalance = (walletRow?.balance_vnd ?? 0) + existing.total_vnd;
+      if (walletRow) {
+        await db.run(
+          "UPDATE agent_wallets SET balance_vnd = ?, updated_at = ? WHERE user_id = ?",
+          nextBalance,
+          now,
+          existing.user_id,
+        );
+      } else {
+        await db.run(
+          "INSERT INTO agent_wallets (user_id, balance_vnd, updated_at) VALUES (?, ?, ?)",
+          existing.user_id,
+          nextBalance,
+          now,
+        );
+      }
+
+      await db.run(
+        `INSERT INTO agent_credit_transactions (
+          id, user_id, amount_vnd, type, balance_after_vnd, reference_id, note, created_at
+        ) VALUES (?, ?, ?, 'REFUND', ?, ?, ?, ?)`,
+        `txn-${crypto.randomUUID().slice(0, 8)}`,
+        existing.user_id,
+        existing.total_vnd,
+        nextBalance,
+        existing.id,
+        `Hoàn tiền hủy đơn ${existing.order_code}`,
+        now,
+      );
+
+      refundedVnd = existing.total_vnd;
+      if (!options?.paymentStatusOverride) {
+        nextPaymentStatus = "unpaid";
+      }
+    }
+  }
+
+  await db.run(
+    "UPDATE agent_orders SET status = 'CANCELLED' WHERE order_code = ?",
+    existing.order_code,
+  );
+
+  const noteParts = [existing.note];
+  if (options?.cancelTag && !existing.note.includes(options.cancelTag)) {
+    noteParts.push(options.cancelTag);
+  }
+  if (refundedVnd > 0 && !existing.note.includes("[Đã hoàn Ví Credit]")) {
+    noteParts.push("[Đã hoàn Ví Credit]");
+  }
+  nextNote = noteParts.filter(Boolean).join(" · ");
+
+  return { nextPaymentStatus, nextNote, refundedVnd };
+}
+
+export async function cancelCustomerOrder(input: {
+  orderIdOrCode: string;
+  userId?: string;
+  phone?: string;
+}): Promise<OrderSummary & { refundedVnd?: number }> {
+  const key = input.orderIdOrCode?.trim();
+  if (!key) {
+    throw new ServiceError("VALIDATION_ERROR", "Thiếu mã đơn hàng cần hủy.", 400);
+  }
+
+  return withTransaction(async (db) => {
+    const existing = await db.get<{
+      id: string;
+      order_code: string;
+      user_id: string | null;
+      channel: OrderChannel;
+      customer_name: string;
+      customer_phone: string;
+      shipping_address: string;
+      items_summary: string;
+      discount_vnd: number;
+      voucher_code: string | null;
+      total_vnd: number;
+      payment_method: PaymentMethod;
+      payment_status: PaymentStatus;
+      order_status: OrderStatus;
+      note: string;
+      created_at: string;
+      updated_at: string;
+    }>(
+      "SELECT * FROM orders WHERE id = ? OR UPPER(order_code) = UPPER(?)",
+      key,
+      key,
+    );
+
+    if (!existing) {
+      throw new ServiceError("ORDER_NOT_FOUND", `Không tìm thấy đơn hàng ${key}.`, 404);
+    }
+
+    let isOwner = false;
+    const cleanUid = input.userId?.trim();
+    if (cleanUid) {
+      if (existing.user_id && existing.user_id === cleanUid) {
+        isOwner = true;
+      } else {
+        const userRow = await db.get<{ phone: string }>(
+          "SELECT phone FROM users WHERE id = ?",
+          cleanUid,
+        );
+        const userPhoneDigits = normalizePhone(userRow?.phone ?? "");
+        if (
+          userPhoneDigits.length >= 9 &&
+          userPhoneDigits === normalizePhone(existing.customer_phone)
+        ) {
+          isOwner = true;
+        }
+      }
+    }
+
+    const inputPhoneDigits = normalizePhone(input.phone ?? "");
+    const hasFullPhoneMatch =
+      inputPhoneDigits.length >= 9 &&
+      inputPhoneDigits === normalizePhone(existing.customer_phone);
+
+    if (!isOwner && !hasFullPhoneMatch) {
+      throw new ServiceError(
+        "FORBIDDEN",
+        "Vui lòng đăng nhập đúng tài khoản đặt hàng hoặc nhập đầy đủ số điện thoại của đơn để hủy.",
+        403,
+      );
+    }
+
+    if (existing.order_status === "cancelled") {
+      throw new ServiceError(
+        "INVALID_ORDER_STATUS",
+        `Đơn hàng ${existing.order_code} đã được hủy trước đó.`,
+        409,
+      );
+    }
+
+    if (existing.order_status !== "new" && existing.order_status !== "confirmed") {
+      throw new ServiceError(
+        "ORDER_CANNOT_CANCEL",
+        "Đơn hàng đang giao hoặc đã hoàn thành nên không thể tự hủy. Vui lòng liên hệ Zalo/Hotline để được hỗ trợ.",
+        409,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const { nextPaymentStatus, nextNote, refundedVnd } =
+      await cancelOrderSideEffectsInTx(db, existing, {
+        cancelTag: "[Khách tự hủy đơn]",
+        now,
+      });
+
+    await db.run(
+      "UPDATE orders SET order_status = 'cancelled', payment_status = ?, note = ?, updated_at = ? WHERE id = ?",
+      nextPaymentStatus,
+      nextNote,
+      now,
+      existing.id,
+    );
+
+    return {
+      id: existing.id,
+      orderCode: existing.order_code,
+      channel: existing.channel,
+      customerName: existing.customer_name,
+      customerPhoneMasked: maskPhone(existing.customer_phone),
+      shippingAddress: existing.shipping_address,
+      itemsSummary: existing.items_summary,
+      discountVnd: existing.discount_vnd ?? 0,
+      voucherCode: existing.voucher_code ?? null,
+      totalVnd: existing.total_vnd,
+      paymentMethod: existing.payment_method,
+      paymentStatus: nextPaymentStatus,
+      orderStatus: "cancelled",
+      note: nextNote,
+      createdAt: existing.created_at,
+      updatedAt: now,
+      ...(refundedVnd > 0 ? { refundedVnd } : {}),
+    };
+  });
 }

@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
-import { getDb } from "@/db/database";
+import { getDb, withTransaction } from "@/db/database";
 import { ServiceError } from "@/lib/errors";
 import { maskPhone } from "@/lib/format";
 import { hashPassword } from "@/lib/password";
 import { verifyAdminSession } from "@/services/AuthService";
+import { cancelOrderSideEffectsInTx } from "@/services/OrderService";
 import {
   getRagIndexStatus,
   removeProductEmbedding,
@@ -120,6 +121,43 @@ export const MCP_TOOLS_CATALOG = [
     },
   },
   {
+    name: "prepare_order_draft",
+    description:
+      "Tạo bản nháp đơn hàng (KHÔNG trừ tiền/kho) để hiển thị thẻ xác nhận cho khách bấm nút trước khi chốt đơn thật.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          description: "Danh sách sản phẩm ({ productId, quantity })",
+          items: {
+            type: "object",
+            required: ["productId", "quantity"],
+            properties: {
+              productId: { type: "string" },
+              quantity: { type: "number" },
+            },
+          },
+        },
+        productId: {
+          type: "string",
+          description: "ID hoặc slug sản phẩm (dùng khi đặt 1 sản phẩm)",
+        },
+        quantity: { type: "number", description: "Số lượng (mặc định 1)" },
+        paymentMethod: {
+          type: "string",
+          enum: ["COD", "BANK_TRANSFER", "CREDIT_WALLET"],
+          description: "Phương thức thanh toán khách muốn dùng",
+        },
+        voucherCode: { type: "string", description: "Mã voucher (tùy chọn)" },
+        customerName: { type: "string" },
+        customerPhone: { type: "string" },
+        shippingAddress: { type: "string" },
+        note: { type: "string" },
+      },
+    },
+  },
+  {
     name: "place_order_with_credits",
     description:
       "Đặt hàng trực tiếp tại shop NULLH2O và thanh toán bằng Ví Credit theo đúng giá niêm yết của sản phẩm (hỗ trợ áp dụng voucher 1 lần).",
@@ -183,6 +221,7 @@ export const MCP_TOOLS_CATALOG = [
 interface OrderRow {
   id: string;
   order_code: string;
+  user_id?: string | null;
   channel: OrderChannel;
   customer_name: string;
   customer_phone: string;
@@ -327,37 +366,49 @@ export async function updateOrderStatus(
     throw new ServiceError("VALIDATION_ERROR", "Trạng thái thanh toán không hợp lệ.", 400);
   }
 
-  const db = await getDb();
-  const existing = await db.get<OrderRow>(
-    "SELECT * FROM orders WHERE id = ? OR order_code = ?",
-    input.orderId,
-    input.orderId,
-  );
+  return withTransaction(async (db) => {
+    const existing = await db.get<OrderRow>(
+      "SELECT * FROM orders WHERE id = ? OR order_code = ?",
+      input.orderId,
+      input.orderId,
+    );
 
-  if (!existing) {
-    throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
-  }
+    if (!existing) {
+      throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
+    }
 
-  const nextPayment = input.paymentStatus ?? existing.payment_status;
-  const now = new Date().toISOString();
+    let nextPayment = input.paymentStatus ?? existing.payment_status;
+    let nextNote = existing.note;
+    const now = new Date().toISOString();
 
-  await db.run(
-    "UPDATE orders SET order_status = ?, payment_status = ?, updated_at = ? WHERE id = ?",
-    input.orderStatus,
-    nextPayment,
-    now,
-    existing.id,
-  );
+    if (input.orderStatus === "cancelled" && existing.order_status !== "cancelled") {
+      const sideEffects = await cancelOrderSideEffectsInTx(db, existing, {
+        paymentStatusOverride: input.paymentStatus,
+        now,
+      });
+      nextPayment = sideEffects.nextPaymentStatus;
+      nextNote = sideEffects.nextNote;
+    }
 
-  const updated = await db.get<OrderRow>(
-    "SELECT * FROM orders WHERE id = ?",
-    existing.id,
-  );
-  if (!updated) {
-    throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
-  }
+    await db.run(
+      "UPDATE orders SET order_status = ?, payment_status = ?, note = ?, updated_at = ? WHERE id = ?",
+      input.orderStatus,
+      nextPayment,
+      nextNote,
+      now,
+      existing.id,
+    );
 
-  return mapOrderRow(updated);
+    const updated = await db.get<OrderRow>(
+      "SELECT * FROM orders WHERE id = ?",
+      existing.id,
+    );
+    if (!updated) {
+      throw new ServiceError("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
+    }
+
+    return mapOrderRow(updated);
+  });
 }
 
 export async function exportOrdersCsv(

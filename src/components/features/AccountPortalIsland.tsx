@@ -63,6 +63,12 @@ export function AccountPortalIsland() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const [orderFeedback, setOrderFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const loadAccountData = useCallback(async () => {
     setLoadingProfile(true);
@@ -103,6 +109,52 @@ export function AccountPortalIsland() {
       setOrders([]);
     }
   }, [session.authenticated, loadAccountData]);
+
+  async function handleCancelOrder(ord: OrderSummary) {
+    setCancellingOrderId(ord.id);
+    setOrderFeedback(null);
+    try {
+      const res = await fetch("/api/orders/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIdOrCode: ord.id }),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: { order: OrderSummary & { refundedVnd?: number } };
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setOrderFeedback({
+          type: "error",
+          text: json.error?.message || "Không thể hủy đơn hàng.",
+        });
+        return;
+      }
+      const updated = json.data.order;
+      setOrders((prev) => prev.map((item) => (item.id === ord.id ? updated : item)));
+      setConfirmCancelOrderId(null);
+      notifyAuthChanged();
+      const refundNote =
+        updated.refundedVnd && updated.refundedVnd > 0
+          ? ` Đã hoàn ${formatVnd(updated.refundedVnd)} vào Ví Credit.`
+          : "";
+      const voucherNote = updated.voucherCode
+        ? ` Mã voucher ${updated.voucherCode} đã được mở lại.`
+        : "";
+      setOrderFeedback({
+        type: "success",
+        text: `Đã hủy đơn ${updated.orderCode}.${refundNote}${voucherNote}`,
+      });
+    } catch {
+      setOrderFeedback({
+        type: "error",
+        text: "Lỗi kết nối máy chủ khi hủy đơn hàng.",
+      });
+    } finally {
+      setCancellingOrderId(null);
+    }
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -654,6 +706,18 @@ export function AccountPortalIsland() {
             </h2>
           </div>
 
+          {orderFeedback && (
+            <div
+              className={`p-3 rounded-lg border text-xs ${
+                orderFeedback.type === "success"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                  : "bg-error-container border-red-200 text-on-error-container"
+              }`}
+            >
+              {orderFeedback.text}
+            </div>
+          )}
+
           {loadingProfile ? (
             <p className="text-xs text-outline py-6 text-center">
               Đang tải đơn hàng...
@@ -695,14 +759,54 @@ export function AccountPortalIsland() {
                   </div>
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                    <span className="text-sm font-semibold text-secondary">
-                      {formatVnd(ord.totalVnd)}
-                    </span>
-                    {ord.voucherCode && ord.discountVnd && ord.discountVnd > 0 ? (
-                      <span className="text-[11px] font-medium text-emerald-700">
-                        Voucher {ord.voucherCode} (-{formatVnd(ord.discountVnd)})
+                    <div className="text-left sm:text-right">
+                      <span className="text-sm font-semibold text-secondary block">
+                        {formatVnd(ord.totalVnd)}
                       </span>
-                    ) : null}
+                      {ord.voucherCode && ord.discountVnd && ord.discountVnd > 0 ? (
+                        <span className="text-[11px] font-medium text-emerald-700 block">
+                          Voucher {ord.voucherCode} (-{formatVnd(ord.discountVnd)})
+                        </span>
+                      ) : null}
+                    </div>
+                    {(ord.orderStatus === "new" || ord.orderStatus === "confirmed") && (
+                      <div className="flex items-center gap-1.5">
+                        {confirmCancelOrderId === ord.id ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={cancellingOrderId === ord.id}
+                              onClick={() => void handleCancelOrder(ord)}
+                              className="px-2.5 py-1 rounded bg-error text-white text-[11px] font-medium hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
+                            >
+                              {cancellingOrderId === ord.id && (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              )}
+                              <span>Xác nhận hủy</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cancellingOrderId === ord.id}
+                              onClick={() => setConfirmCancelOrderId(null)}
+                              className="px-2 py-1 rounded border border-outline-variant text-[11px] text-on-surface-variant hover:text-primary cursor-pointer"
+                            >
+                              Không
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOrderFeedback(null);
+                              setConfirmCancelOrderId(ord.id);
+                            }}
+                            className="px-2.5 py-1 rounded border border-red-300 text-red-700 hover:bg-red-50 text-[11px] font-medium cursor-pointer transition-colors"
+                          >
+                            Hủy đơn
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

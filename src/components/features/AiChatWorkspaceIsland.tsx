@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
+import { AiOrderDraftCard } from "@/components/features/AiOrderDraftCard";
 import {
   VoucherCodeInput,
   type VoucherCodeInputHandle,
@@ -126,6 +127,8 @@ export function AiChatWorkspaceIsland() {
     sendMessage,
     submitQuickOrder,
     injectAssistantNotice,
+    markDraftConfirmed,
+    dismissOrderDraft,
   } = useAiChat();
   const { addItem, aiDraft, clearAiDraft } = useCart();
   const { session } = useSession();
@@ -568,6 +571,25 @@ export function AiChatWorkspaceIsland() {
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-medium text-emerald-300">
                             MCP: {msg.mcpToolsCalled.join(" → ")}
                           </span>
+                        </div>
+                      )}
+
+                      {msg.orderDraft && (
+                        <div className="w-full pt-1">
+                          <AiOrderDraftCard
+                            draft={msg.orderDraft}
+                            confirmedOrderCode={msg.draftConfirmedOrderCode}
+                            dismissed={msg.draftDismissed}
+                            onDismiss={() => dismissOrderDraft(idx)}
+                            onConfirm={async (payload) => {
+                              const res = await submitQuickOrder(payload);
+                              if (res.ok && res.orderCode) {
+                                markDraftConfirmed(idx, res.orderCode);
+                                void refreshWallet();
+                              }
+                              return res;
+                            }}
+                          />
                         </div>
                       )}
 

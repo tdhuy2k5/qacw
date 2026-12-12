@@ -209,11 +209,38 @@ export interface AiQuickOrderInput {
   voucherCode?: string;
 }
 
+export interface AiOrderDraftItem {
+  productId: string;
+  slug: string;
+  name: string;
+  unitPriceVnd: number;
+  quantity: number;
+  subtotalVnd: number;
+  primaryImage: string;
+}
+
+export interface AiOrderDraft {
+  items: AiOrderDraftItem[];
+  subtotalVnd: number;
+  voucherCode: string | null;
+  discountVnd: number;
+  totalVnd: number;
+  paymentMethod: CheckoutPaymentMethod;
+  customerName: string;
+  customerPhone: string;
+  shippingAddress: string;
+  note: string;
+  walletBalanceVnd?: number;
+  walletSufficient?: boolean;
+  missingFields: string[];
+}
+
 export interface AiChatResponse {
   reply: string;
   suggestedProducts: ProductSummary[];
   createdOrderCode?: string;
   createdOrder?: OrderSummary;
+  orderDraft?: AiOrderDraft;
   mcpToolUsed?: string;
   ragMode?: "gemini-rag" | "mcp-order";
   comparison?: AgentCompareOffersResult;

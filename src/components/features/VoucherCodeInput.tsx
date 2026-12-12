@@ -26,6 +26,7 @@ interface VoucherCodeInputProps {
   onApply: (preview: VoucherPreviewResult | null) => void;
   theme?: "light" | "dark";
   placeholder?: string;
+  initialCode?: string;
 }
 
 export const VoucherCodeInput = forwardRef<VoucherCodeInputHandle, VoucherCodeInputProps>(
@@ -36,10 +37,13 @@ export const VoucherCodeInput = forwardRef<VoucherCodeInputHandle, VoucherCodeIn
       onApply,
       theme = "light",
       placeholder = "Nhập mã voucher (tùy chọn)",
+      initialCode = "",
     },
     ref,
   ) {
-    const [codeInput, setCodeInput] = useState(applied?.voucher.code ?? "");
+    const [codeInput, setCodeInput] = useState(
+      applied?.voucher.code ?? (initialCode ? initialCode.trim().toUpperCase() : ""),
+    );
     const [checking, setChecking] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 

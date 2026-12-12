@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { AddressSelectorBlock } from "@/components/features/AddressSelectorBlock";
+import { AiOrderDraftCard } from "@/components/features/AiOrderDraftCard";
 import {
   VoucherCodeInput,
   type VoucherCodeInputHandle,
@@ -46,6 +47,8 @@ export function AiChatDrawerIsland() {
     sendMessage,
     submitQuickOrder,
     injectAssistantNotice,
+    markDraftConfirmed,
+    dismissOrderDraft,
   } = useAiChat();
   const { session } = useSession();
 
@@ -236,6 +239,24 @@ export function AiChatDrawerIsland() {
                 >
                   {msg.content}
                 </div>
+
+                {msg.orderDraft && (
+                  <div className="mt-2 w-full">
+                    <AiOrderDraftCard
+                      draft={msg.orderDraft}
+                      confirmedOrderCode={msg.draftConfirmedOrderCode}
+                      dismissed={msg.draftDismissed}
+                      onDismiss={() => dismissOrderDraft(idx)}
+                      onConfirm={async (payload) => {
+                        const res = await submitQuickOrder(payload);
+                        if (res.ok && res.orderCode) {
+                          markDraftConfirmed(idx, res.orderCode);
+                        }
+                        return res;
+                      }}
+                    />
+                  </div>
+                )}
 
                 {msg.createdOrderCode && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">

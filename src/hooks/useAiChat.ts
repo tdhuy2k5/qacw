@@ -5,6 +5,7 @@ import { useCart, type CartItem } from "@/hooks/useCart";
 import { notifyAuthChanged } from "@/hooks/useSession";
 import type {
   AiChatResponse,
+  AiOrderDraft,
   ChatMessage,
   CheckoutPaymentMethod,
   OrderSummary,
@@ -16,6 +17,9 @@ export interface UiChatMessage extends ChatMessage {
   mcpToolUsed?: string;
   createdOrderCode?: string;
   createdOrder?: OrderSummary;
+  orderDraft?: AiOrderDraft;
+  draftConfirmedOrderCode?: string;
+  draftDismissed?: boolean;
   isError?: boolean;
   mcpToolsCalled?: string[];
 }
@@ -179,6 +183,7 @@ export function useAiChat() {
             mcpToolUsed: json.data.mcpToolUsed,
             createdOrderCode: json.data.createdOrderCode ?? json.data.createdOrder?.orderCode,
             createdOrder: json.data.createdOrder,
+            orderDraft: json.data.orderDraft,
             mcpToolsCalled: json.data.mcpToolsCalled,
           });
           return json.data;
@@ -216,7 +221,7 @@ export function useAiChat() {
       paymentMethod?: CheckoutPaymentMethod;
       note?: string;
       voucherCode?: string;
-    }): Promise<{ ok: boolean; error?: string }> => {
+    }): Promise<{ ok: boolean; error?: string; orderCode?: string }> => {
       if (!activeSession || params.items.length === 0 || loading) {
         return { ok: false, error: "Không có sản phẩm để đặt." };
       }
@@ -273,7 +278,7 @@ export function useAiChat() {
           createdOrder: json.data.createdOrder,
           mcpToolUsed: json.data.mcpToolUsed,
         });
-        return { ok: true };
+        return { ok: true, orderCode: json.data.createdOrderCode };
       } catch {
         return { ok: false, error: "Lỗi kết nối khi tạo đơn hàng. Quý khách vui lòng thử lại." };
       } finally {
@@ -291,6 +296,46 @@ export function useAiChat() {
     [activeSession, appendMessage],
   );
 
+  const markDraftConfirmed = useCallback(
+    (messageIndex: number, orderCode: string) => {
+      if (!activeSession) return;
+      const targetId = activeSession.id;
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id !== targetId
+            ? s
+            : {
+                ...s,
+                messages: s.messages.map((m, i) =>
+                  i === messageIndex ? { ...m, draftConfirmedOrderCode: orderCode } : m,
+                ),
+              },
+        ),
+      );
+    },
+    [activeSession],
+  );
+
+  const dismissOrderDraft = useCallback(
+    (messageIndex: number) => {
+      if (!activeSession) return;
+      const targetId = activeSession.id;
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id !== targetId
+            ? s
+            : {
+                ...s,
+                messages: s.messages.map((m, i) =>
+                  i === messageIndex ? { ...m, draftDismissed: true } : m,
+                ),
+              },
+        ),
+      );
+    },
+    [activeSession],
+  );
+
   return {
     sessions,
     activeSession,
@@ -302,5 +347,7 @@ export function useAiChat() {
     sendMessage,
     submitQuickOrder,
     injectAssistantNotice,
+    markDraftConfirmed,
+    dismissOrderDraft,
   };
 }

@@ -28,11 +28,20 @@ export function OrderLookupIsland({
   const [orderResult, setOrderResult] = useState<OrderPublicStatus | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [orderLoading, setOrderLoading] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelPhoneInput, setCancelPhoneInput] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelFeedback, setCancelFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const runOrderLookup = useCallback(async (codeVal: string, phoneVal: string) => {
     setOrderLoading(true);
     setOrderError(null);
     setOrderResult(null);
+    setCancelConfirmOpen(false);
+    setCancelFeedback(null);
     try {
       const sp = new URLSearchParams({ orderCode: codeVal, phone: phoneVal });
       const res = await fetch(`/api/orders/lookup?${sp.toString()}`);
@@ -63,6 +72,64 @@ export function OrderLookupIsland({
       }
     }
   }, [initialOrderCode, recentOrders, runOrderLookup]);
+
+  async function handleCancelLookupOrder() {
+    if (!orderResult) return;
+    setCancelling(true);
+    setCancelFeedback(null);
+    const effectivePhone =
+      cancelPhoneInput.trim() || (phone.replace(/\D/g, "").length >= 9 ? phone : "");
+    try {
+      const res = await fetch("/api/orders/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderCode: orderResult.orderCode,
+          phone: effectivePhone || undefined,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: { order: { orderCode: string; refundedVnd?: number; voucherCode?: string | null } };
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setCancelFeedback({
+          type: "error",
+          text: json.error?.message || "Không thể hủy đơn hàng.",
+        });
+        return;
+      }
+      setOrderResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              orderStatus: "cancelled",
+              paymentStatus:
+                json.data?.order.refundedVnd && json.data.order.refundedVnd > 0
+                  ? "unpaid"
+                  : prev.paymentStatus,
+            }
+          : prev,
+      );
+      setCancelConfirmOpen(false);
+      const refundNote =
+        json.data.order.refundedVnd && json.data.order.refundedVnd > 0
+          ? ` Đã hoàn ${formatVnd(json.data.order.refundedVnd)} vào Ví Credit.`
+          : "";
+      setCancelFeedback({
+        type: "success",
+        text: `Đã hủy thành công đơn ${json.data.order.orderCode}.${refundNote}`,
+      });
+    } catch {
+      setCancelFeedback({
+        type: "error",
+        text: "Lỗi kết nối khi hủy đơn hàng.",
+      });
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   const currentStepIdx = orderResult
     ? STEPS.findIndex((s) => s.key === orderResult.orderStatus)
@@ -236,6 +303,72 @@ export function OrderLookupIsland({
                 </div>
               </div>
             </div>
+
+            {cancelFeedback && (
+              <div
+                className={`p-3 rounded border text-xs ${
+                  cancelFeedback.type === "success"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                    : "bg-error-container border-red-200 text-on-error-container"
+                }`}
+              >
+                {cancelFeedback.text}
+              </div>
+            )}
+
+            {(orderResult.orderStatus === "new" ||
+              orderResult.orderStatus === "confirmed") && (
+              <div className="pt-3 border-t border-outline-variant/30 space-y-2.5">
+                {!cancelConfirmOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelFeedback(null);
+                      setCancelPhoneInput(
+                        phone.replace(/\D/g, "").length >= 9 ? phone : "",
+                      );
+                      setCancelConfirmOpen(true);
+                    }}
+                    className="px-4 py-2 rounded border border-red-300 text-red-700 hover:bg-red-50 text-xs font-medium cursor-pointer transition-colors"
+                  >
+                    Hủy đơn hàng này
+                  </button>
+                ) : (
+                  <div className="p-3 rounded bg-surface-container-lowest border border-red-200 space-y-2.5">
+                    <p className="text-xs text-primary font-medium">
+                      Xác nhận hủy đơn {orderResult.orderCode}?
+                    </p>
+                    {phone.replace(/\D/g, "").length < 9 && (
+                      <input
+                        value={cancelPhoneInput}
+                        onChange={(e) => setCancelPhoneInput(e.target.value)}
+                        placeholder="Nhập đầy đủ SĐT đặt hàng để xác minh (nếu chưa đăng nhập)"
+                        className="w-full px-3 py-2 text-xs rounded border border-outline-variant/60 bg-background focus:border-primary outline-none"
+                      />
+                    )}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={cancelling}
+                        onClick={() => void handleCancelLookupOrder()}
+                        className="px-3.5 py-1.5 rounded bg-error text-white text-xs font-medium hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                      >
+                        {cancelling && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>Xác nhận hủy đơn</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cancelling}
+                        onClick={() => setCancelConfirmOpen(false)}
+                        className="px-3 py-1.5 rounded border border-outline-variant text-xs text-on-surface-variant hover:text-primary cursor-pointer"
+                      >
+                        Quay lại
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
