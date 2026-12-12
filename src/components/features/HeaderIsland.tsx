@@ -28,6 +28,21 @@ export function HeaderIsland() {
     ? [...PUBLIC_NAV_ITEMS, { label: "Quản trị", href: "/admin" }]
     : PUBLIC_NAV_ITEMS;
 
+  function handleNavClick(
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    closeMobile = false,
+  ) {
+    if (closeMobile) setMobileOpen(false);
+    if (href === "/#catalog" && pathname === "/") {
+      e.preventDefault();
+      document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
+      if (typeof window !== "undefined" && window.location.hash !== "#catalog") {
+        window.history.replaceState(null, "", "/#catalog");
+      }
+    }
+  }
+
   return (
     <header className="bg-background/95 sticky top-0 z-40 border-b border-outline-variant/30 backdrop-blur-md transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 flex items-center justify-between h-16 sm:h-20 lg:h-24">
@@ -50,6 +65,7 @@ export function HeaderIsland() {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={(e) => handleNavClick(e, item.href)}
                 className={`text-sm tracking-wide py-1 border-b transition-all duration-200 ${
                   isActive
                     ? "text-primary font-semibold border-primary"
@@ -113,7 +129,7 @@ export function HeaderIsland() {
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileOpen(false)}
+              onClick={(e) => handleNavClick(e, item.href, true)}
               className="py-2 text-sm text-primary border-b border-outline-variant/20"
             >
               {item.label}

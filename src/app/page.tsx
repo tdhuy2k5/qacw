@@ -51,12 +51,12 @@ export default async function HomePage({
                 Bộ sưu tập Pad Mini NULLH2O (18×22 cm &amp; 26×21 cm) cùng dịch vụ Pad Custom theo sở thích (20×20 cm &amp; 24×20 cm) — chất liệu vải bo viền, chống trượt, chống nước, giảm ma sát, độ bền cao.
               </p>
               <div className="pt-2 flex flex-wrap gap-4">
-                <Link
+                <a
                   href="#catalog"
                   className="inline-flex items-center justify-center px-8 py-3.5 bg-primary text-surface-bright rounded text-sm tracking-wider font-medium hover:bg-tertiary-container transition-all duration-300"
                 >
                   Khám Phá Bộ Sưu Tập
-                </Link>
+                </a>
                 <Link
                   href="/pad-custom"
                   className="inline-flex items-center justify-center px-6 py-3.5 border border-secondary/70 bg-secondary-fixed/40 hover:bg-secondary-fixed text-on-secondary-fixed rounded text-sm tracking-wider font-medium transition-all duration-300"

@@ -68,9 +68,23 @@ export function CatalogExplorerIsland({
     };
   }, [query, category, videoOnly, hasInteracted]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.hash.startsWith("#catalog")) {
+      if (window.location.hash !== "#catalog") {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}#catalog`,
+        );
+      }
+      document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, []);
+
   return (
     <section
-      className="py-12 sm:py-20 lg:py-28 border-t border-outline-variant/30"
+      className="scroll-mt-24 py-12 sm:py-20 lg:py-28 border-t border-outline-variant/30"
       id="catalog"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
