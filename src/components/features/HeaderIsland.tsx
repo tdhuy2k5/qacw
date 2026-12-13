@@ -51,7 +51,7 @@ export function HeaderIsland() {
             NULLH2O Gear
           </span>
           <span className="font-caption text-[10px] sm:text-[11px] lg:text-xs text-secondary/90 tracking-widest uppercase mt-0.5 font-medium truncate">
-            Pad Chuột &amp; Phụ Kiện Desk Setup
+            Your Glide - Your Vibe
           </span>
         </Link>
 

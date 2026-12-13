@@ -44,8 +44,7 @@ export default async function HomePage({
             <div className="lg:col-span-7 space-y-8">
               <h1 className="font-headline-lg text-3xl sm:text-4xl lg:text-5xl text-primary font-normal leading-[1.25] tracking-tight">
                 NULLH2O Gear —{" "}
-                <span className="italic font-normal">Pad Chuột Chống Nước</span>{" "}
-                &amp; Desk Setup
+                <span className="italic font-normal">Your Glide - Your Vibe</span>
               </h1>
               <p className="font-body-lg text-base lg:text-lg text-on-surface-variant font-light leading-relaxed max-w-xl">
                 Bộ sưu tập Pad Mini NULLH2O (18×22 cm &amp; 26×21 cm) cùng dịch vụ Pad Custom theo sở thích (20×20 cm &amp; 24×20 cm) — chất liệu vải bo viền, chống trượt, chống nước, giảm ma sát, độ bền cao.

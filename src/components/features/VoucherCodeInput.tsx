@@ -29,6 +29,10 @@ interface VoucherCodeInputProps {
   initialCode?: string;
 }
 
+function normalizeClientVoucherCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/\s+/g, "");
+}
+
 export const VoucherCodeInput = forwardRef<VoucherCodeInputHandle, VoucherCodeInputProps>(
   function VoucherCodeInput(
     {
@@ -58,7 +62,7 @@ export const VoucherCodeInput = forwardRef<VoucherCodeInputHandle, VoucherCodeIn
       async (
         rawCode: string,
       ): Promise<{ ok: boolean; preview: VoucherPreviewResult | null; error?: string }> => {
-        const clean = rawCode.trim().toUpperCase().replace(/s+/g, "");
+        const clean = normalizeClientVoucherCode(rawCode);
         if (!clean) {
           const msg = "Vui lòng nhập mã voucher.";
           setErrorMsg(msg);
@@ -120,7 +124,7 @@ export const VoucherCodeInput = forwardRef<VoucherCodeInputHandle, VoucherCodeIn
             return { ok: true, preview: applied };
           }
           const targetCode = applied?.voucher.code ?? codeInput;
-          const clean = targetCode.trim().replace(/s+/g, "");
+          const clean = normalizeClientVoucherCode(targetCode);
           if (!clean) {
             return { ok: true, preview: null };
           }
@@ -172,7 +176,7 @@ export const VoucherCodeInput = forwardRef<VoucherCodeInputHandle, VoucherCodeIn
 
     useEffect(() => {
       if (applied) return;
-      const clean = codeInput.trim().toUpperCase().replace(/s+/g, "");
+      const clean = normalizeClientVoucherCode(codeInput);
       if (clean.length < 4) return;
       const key = `${clean}:${subtotalVnd}`;
       if (lastCheckedKeyRef.current === key) return;
@@ -199,14 +203,16 @@ export const VoucherCodeInput = forwardRef<VoucherCodeInputHandle, VoucherCodeIn
           <input
             type="text"
             value={codeInput}
-            disabled={checking || Boolean(applied)}
+            disabled={Boolean(applied)}
             onChange={(e) => {
+              requestSeqRef.current += 1;
+              setChecking(false);
               setCodeInput(e.target.value.toUpperCase());
               lastCheckedKeyRef.current = null;
               if (errorMsg) setErrorMsg(null);
             }}
             onBlur={() => {
-              const clean = codeInput.trim().toUpperCase().replace(/s+/g, "");
+              const clean = normalizeClientVoucherCode(codeInput);
               if (
                 !applied &&
                 clean.length >= 4 &&

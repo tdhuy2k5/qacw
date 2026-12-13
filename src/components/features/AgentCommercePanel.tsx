@@ -8,7 +8,10 @@ import {
   Loader2,
   X,
 } from "lucide-react";
-import { VoucherCodeInput } from "@/components/features/VoucherCodeInput";
+import {
+  VoucherCodeInput,
+  type VoucherCodeInputHandle,
+} from "@/components/features/VoucherCodeInput";
 import { formatVnd } from "@/lib/format";
 import type {
   AgentCompareOffersResult,
@@ -123,6 +126,7 @@ export function AgentOfferCompareCard({
   );
 
   const [appliedVoucher, setAppliedVoucher] = useState<VoucherPreviewResult | null>(null);
+  const voucherRef = useRef<VoucherCodeInputHandle>(null);
   const skipInitialFetchRef = useRef(Boolean(initialData));
 
   const fetchComparison = useCallback(
@@ -160,6 +164,16 @@ export function AgentOfferCompareCard({
     if (!compareData || orderingOfferId) return;
     setOrderingOfferId(offer.offerId);
     setFeedback(null);
+
+    const vCheck = await voucherRef.current?.ensureApplied();
+    if (vCheck && !vCheck.ok) {
+      setFeedback({ type: "error", text: vCheck.error || "Mã voucher không hợp lệ." });
+      setOrderingOfferId(null);
+      return;
+    }
+    const verifiedVoucherCode =
+      vCheck?.preview?.voucher.code ?? appliedVoucher?.voucher.code;
+
     const idempotencyKey =
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
@@ -177,7 +191,7 @@ export function AgentOfferCompareCard({
           offerId: offer.offerId,
           quantity: 1,
           idempotencyKey,
-          voucherCode: appliedVoucher?.voucher.code,
+          voucherCode: verifiedVoucherCode,
         }),
       });
 
@@ -303,6 +317,7 @@ export function AgentOfferCompareCard({
                 Mã Voucher giảm giá sản phẩm khi mua bằng Credit (tùy chọn, dùng 1 lần):
               </p>
               <VoucherCodeInput
+                ref={voucherRef}
                 theme="dark"
                 subtotalVnd={
                   compareData.recommended?.priceVnd ??
